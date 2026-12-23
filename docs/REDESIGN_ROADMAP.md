@@ -8,7 +8,7 @@ Three rules hold throughout:
 2. **The app is complete without a provider.** It then works the chords out from the recording. Every screen has to make sense in that build.
 3. **Recordings come through `SongProvider`.** The YouTube provider ships with the app for now. Only `lib/main.dart` names it, so it can move out later without touching the rest.
 
-Status: batches 1 to 3 are done. Next is batch 4.
+Status: batches 1 to 4 are done. Next is batch 5.
 
 ## Chord providers
 
@@ -316,13 +316,14 @@ The pieces the screens are built from. `test/ui.dart` has the helpers for widget
 
 Tests: the fill for all 24 triads, `A7sus4`, `F#m7`, `G/B`, `Bdim` and `N`. Golden images for the widgets.
 
-### Batch 4: Start and Listening
+### Batch 4: Start and Listening (done)
 
-- Split `main.dart` into `lib/app/screens/`. `Session.phase` still picks the screen. The system back gesture does what the on-screen button does.
+- `lib/app/home.dart` shows one of `lib/app/screens/`, picked by `Session.phase`. The system back gesture does what the on-screen button does.
 - **Start:** wordmark, Storage button (hidden until batch 14), a 382 px petal wheel with natural notes named, and a 128 px "Listen" disc. Below: "Play a song near your phone. Get its chords, in time with the music." and "Start from a link or a file" (hidden until batch 12).
 - **Listening:** a seconds count in the wheel, a status line, three bars for the tries (5, 3 and 4 parts wide) and Stop. Copy: "Only a fingerprint of the sound is sent to name the song. The audio stays on your phone."
-- `identify()` reports typed progress (seconds heard, attempt, waiting for sound, asking, slow, failed) instead of strings. The screen writes the words.
-- The petals follow the room: 12 pitch-class levels from the newest audio in `MicCapture`, about 8 times a second. Reuse `lib/core/dsp/fft.dart`. Outer radius runs from 70 to 172.
+- `identify()` reports `IdentifyProgress`: what it is doing and on which attempt. `listeningStatus` writes the words. The seconds come from the audio in `MicCapture`, so they go on during a lookup.
+- The petals follow the room: `lib/core/room_pitches.dart` gives 12 pitch-class levels from the newest half second, 8 times a second. Outer radius runs from 70 to 172.
+- Until batch 13, Start shows why the last run failed as a line of text.
 - The mockup ends at 12 seconds, but `identify()` goes on to 54. After the third try the three bars stay full, and the status reads "Still listening".
 - The run log leaves the screen. `Session.log` stays for `debugPrint` and the integration test.
 

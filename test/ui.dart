@@ -32,3 +32,13 @@ Future<void> looksLike(String name) async {
   if (!Platform.isWindows) return;
   await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/ui/$name.png'));
 }
+
+/// Shows [build]'s screen on a small phone and with large system text. An overflow fails the test.
+Future<void> fitsSmallAndLarge(WidgetTester tester, Widget Function() build) async {
+  for (final (size, scale) in [(const Size(360, 640), 1.0), (artboard, 1.5), (const Size(320, 568), 1.3)]) {
+    await show(tester, build(), size: size, textScale: scale, padding: const EdgeInsets.only(top: 24));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.takeException(), isNull, reason: '$size with text at $scale');
+  }
+  await tester.pumpWidget(const SizedBox());
+}

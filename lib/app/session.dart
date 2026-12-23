@@ -2,11 +2,13 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import '../core/capture.dart';
 import '../core/chord_provider.dart';
 import '../core/chords.dart';
 import '../core/identify.dart';
 import '../core/live.dart';
 import '../core/pipeline.dart';
+import '../core/room_pitches.dart';
 import '../core/song_provider.dart';
 import '../core/tracker.dart';
 import 'decode.dart';
@@ -32,6 +34,22 @@ class Session extends ChangeNotifier {
 
   /// What happened and how long it took: the feasibility numbers.
   final List<String> log = [];
+
+  /// What naming the song is up to.
+  IdentifyProgress hearing = const IdentifyProgress(Hearing.listening, 1);
+  MicCapture? _capture;
+
+  /// Seconds of audio heard in this run.
+  double get heard {
+    final capture = _capture;
+    return capture == null ? 0 : capture.totalFrames / capture.sampleRate;
+  }
+
+  /// How strongly each note sounds in the room now, 0..1 by pitch class.
+  List<double> roomLevels() {
+    final capture = _capture;
+    return capture == null ? List.filled(12, 0) : roomPitches(capture.readLast(roomWindow).$1, capture.sampleRate);
+  }
 
   SongMatch? match;
   PreparedSong? song;
@@ -74,15 +92,23 @@ class Session extends ChangeNotifier {
     match = null;
     song = null;
     live = null;
+    hearing = const IdentifyProgress(Hearing.listening, 1);
+    _capture = null;
     log.clear();
     _status('Starting the microphone');
     final total = Stopwatch()..start();
     try {
       final capture = await mic.start();
       if (stale()) return;
+      _capture = capture;
       await WakelockPlus.enable();
 
-      final found = await identify(capture, onStatus: (text) => stale() ? null : _status(text), cancelled: stale);
+      final found = await identify(capture, onProgress: (progress) {
+        if (stale()) return;
+        hearing = progress;
+        if (progress.problem != null) _note('Shazam lookup failed: ${progress.problem}');
+        _status('$progress');
+      }, cancelled: stale);
       if (stale()) return;
       if (found == null) {
         await _fail('Shazam did not recognise what is playing.');
@@ -144,6 +170,7 @@ class Session extends ChangeNotifier {
     loop?.stop();
     loop = null;
     tracker = null;
+    _capture = null;
     try {
       await mic.stop();
       await WakelockPlus.disable();

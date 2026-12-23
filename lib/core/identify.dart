@@ -47,51 +47,77 @@ class SongMatch {
   double position(double now) => offset + (now - at);
 }
 
+/// What [identify] is doing.
+enum Hearing {
+  listening, // collecting audio for the next attempt
+  quiet, // the last clip was silent, so nobody was asked
+  asking, // a clip is with Shazam
+  noMatch, // Shazam did not know the last clip; listening for a longer or newer one
+  slow, // the last lookup took too long
+  failed, // the last lookup did not get through
+}
+
+/// [attempt] counts from 1. After an attempt that brought nothing it is still that attempt's.
+class IdentifyProgress {
+  const IdentifyProgress(this.hearing, this.attempt, {this.problem});
+  final Hearing hearing;
+  final int attempt;
+  final Object? problem; // why a lookup failed, for the log
+
+  @override
+  String toString() => '${hearing.name}, attempt $attempt${problem == null ? '' : ': $problem'}';
+}
+
 /// Listen through [capture] until Shazam names the song. Null after [attempts] tries, or when
 /// [cancelled] turns true.
 Future<SongMatch?> identify(
   MicCapture capture, {
-  void Function(String status)? onStatus,
+  void Function(IdentifyProgress progress)? onProgress,
   int attempts = maxAttempts,
   bool wantLink = true,
   ShazamClient? client,
   bool Function()? cancelled,
 }) async {
-  final status = onStatus ?? (_) {};
+  void report(Hearing hearing, int attempt, [Object? problem]) =>
+      onProgress?.call(IdentifyProgress(hearing, attempt, problem: problem));
+
   final shazam = client ?? ShazamClient();
   final start = capture.totalFrames;
   final sr = capture.sampleRate;
   try {
+    report(Hearing.listening, 1);
     for (var attempt = 1; attempt <= attempts; attempt++) {
       final scheduled = attempt <= schedule.length;
       final window = scheduled ? schedule[attempt - 1] : maxWindow;
       final readyAfter = scheduled ? window : maxWindow + retryEvery * (attempt - schedule.length);
       while (capture.totalFrames - start < readyAfter * sr) {
         if (cancelled?.call() ?? false) return null;
-        status('Listening (${((capture.totalFrames - start) / sr).toStringAsFixed(0)} s)');
         await Future<void>.delayed(const Duration(milliseconds: 200));
       }
 
       final (samples, first) = capture.readLast(window);
       if (capture.levelDb(window) < quietDb) {
-        status('Waiting for sound');
+        report(Hearing.quiet, attempt);
         continue;
       }
-      status('Asking Shazam (${window.toStringAsFixed(0)} s of audio)');
+      report(Hearing.asking, attempt);
       final clock = Stopwatch()..start();
       final ShazamTrack? track;
       try {
         final pcm = toPcm16(sr == shazamSampleRate ? samples : resampleTo(samples, sr, shazamSampleRate));
         track = await shazam.recognize(pcm).timeout(lookupTimeout);
       } on TimeoutException {
-        status('Shazam is slow, trying again');
+        report(Hearing.slow, attempt);
         continue;
       } catch (error) {
         // network trouble or an answer that cannot be read: try again
-        status('Shazam lookup failed: $error');
+        report(Hearing.failed, attempt, error);
         continue;
       }
-      if (track == null) continue;
+      if (track == null) {
+        report(Hearing.noMatch, attempt);
+        continue;
+      }
       final lookupMs = clock.elapsedMilliseconds;
       return SongMatch(
         title: track.title,
