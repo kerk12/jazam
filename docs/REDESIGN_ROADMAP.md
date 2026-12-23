@@ -8,7 +8,7 @@ Three rules hold throughout:
 2. **The app is complete without a provider.** It then works the chords out from the recording. Every screen has to make sense in that build.
 3. **Recordings come through `SongProvider`.** The YouTube provider ships with the app for now. Only `lib/main.dart` names it, so it can move out later without touching the rest.
 
-Status: batches 1 to 10 are done. Next is batch 11.
+Status: batches 1 to 11 are done. Next is batch 12.
 
 ## Chord providers
 
@@ -312,7 +312,7 @@ The pieces the screens are built from. `test/ui.dart` has the helpers for widget
 - Petal wheel: 12 petals of 30 degrees in a 350 unit box, inner radius 64, gap 2.2. Outer radius is 172 for natural notes and 126 for the rest.
 - `ChordText` and `fitChord`: a chord as large as its box allows, filled or outlined.
 - App name "Jazam", the petal wheel as launcher icon (written by `tool/icon.py`), and a `#12141A` splash with no white flash.
-- The app stays upright until batch 11 brings the layout for a phone on its side.
+- The app stays upright, except on Play along since batch 11.
 
 Tests: the fill for all 24 triads, `A7sus4`, `F#m7`, `G/B`, `Bdim` and `N`. Golden images for the widgets.
 
@@ -430,12 +430,13 @@ Tests: settings survive a restart, a missing provider falls back, and a source c
 
 Tests: every shape sounds all the chord's notes (the fifth may be missing from a chord with four or more) and no other, stays within four frets, and can be fingered.
 
-### Batch 11: Music stand
+### Batch 11: Music stand (done)
 
 - Landscape on Play along. Now is on the left, Next is a panel on the right that widens: 250, 290, 335, 380 and 430. With diagrams: 310, 334, 358, 380 and 400.
 - The chord area is 312 of 390, over one row of eight bars, 46 high. Side margins are 44, or the cutout if larger.
 - The header has title, key, BPM, the diagram button and the "In sync" pill. There is no back button, chart or switch, so back is the system gesture. Lost the song uses the same outlines.
-- The other screens stay in portrait.
+- "Last heard 18 seconds ago. Still counting." then takes the place of artist, key and BPM.
+- The other screens stay in portrait. So does Play along while Fix the timing is open.
 
 Tests: both sizes at each beat count, and a turn of the phone in the middle of a song.
 

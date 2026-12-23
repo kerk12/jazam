@@ -18,7 +18,7 @@ void runJazam({List<ChordProvider> chordProviders = const [], List<SongProvider>
   WidgetsFlutterBinding.ensureInitialized();
   registerFontLicence();
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]); // until there is a layout for a phone on its side
+  SystemChrome.setPreferredOrientations(upright);
   runApp(JazamApp(chordProviders: chordProviders, songProviders: songProviders ?? [YoutubeProvider()]));
 }
 

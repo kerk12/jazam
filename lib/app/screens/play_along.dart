@@ -26,10 +26,19 @@ double nextPanelHeight(int beatsLeft, {bool diagrams = false}) => switch (beatsL
       _ => diagrams ? 176 : 122,
     };
 
+/// The width of that panel when the phone lies on its side.
+double nextPanelWidth(int beatsLeft, {bool diagrams = false}) => switch (beatsLeft) {
+      1 => diagrams ? 400 : 430,
+      2 => 380,
+      3 => diagrams ? 358 : 335,
+      4 => diagrams ? 334 : 290,
+      _ => diagrams ? 310 : 250,
+    };
+
 /// The chord to play now, as large as the screen allows, and the one after it.
 ///
 /// When the song has not been heard for a while the app counts on, and shows outlines in place
-/// of colour until the next match.
+/// of colour until the next match. This is the only screen that turns with the phone.
 class PlayAlong extends StatefulWidget {
   const PlayAlong({
     super.key,
@@ -66,6 +75,7 @@ class _PlayAlongState extends State<PlayAlong> {
   Object? _look; // everything on the screen that changes with time
   bool _changed = false; // the chord changed since the last look
   bool _covered = false; // by another screen
+  bool? _turns; // whether the screen may turn with the phone
 
   LiveModel get model => widget.model;
   bool get _lost => !model.player.playing;
@@ -76,7 +86,7 @@ class _PlayAlongState extends State<PlayAlong> {
   @override
   void initState() {
     super.initState();
-    widget.fixing.addListener(_redraw);
+    widget.fixing.addListener(_onFixing);
     _timer = Timer.periodic(const Duration(milliseconds: 33), (_) => _tick());
   }
 
@@ -85,6 +95,7 @@ class _PlayAlongState extends State<PlayAlong> {
     super.didChangeDependencies();
     _covered = !(ModalRoute.isCurrentOf(context) ?? true);
     _look = null;
+    _letTurn();
   }
 
   @override
@@ -98,7 +109,8 @@ class _PlayAlongState extends State<PlayAlong> {
   @override
   void dispose() {
     _timer.cancel();
-    widget.fixing.removeListener(_redraw);
+    widget.fixing.removeListener(_onFixing);
+    SystemChrome.setPreferredOrientations(upright);
     super.dispose();
   }
 
@@ -117,6 +129,20 @@ class _PlayAlongState extends State<PlayAlong> {
       _changed = state.segment != _state.segment;
       _state = state;
     });
+  }
+
+  void _onFixing() {
+    _letTurn();
+    _redraw();
+  }
+
+  /// The phone may turn while nothing lies over this screen.
+  void _letTurn() {
+    final free = !_covered && !widget.fixing.value;
+    if (free == _turns) return;
+    _turns = free;
+    SystemChrome.setPreferredOrientations(
+        free ? const [...upright, DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight] : upright);
   }
 
   void _redraw() {
@@ -141,10 +167,14 @@ class _PlayAlongState extends State<PlayAlong> {
         child: Stack(children: [
           ExcludeSemantics(
             excluding: fixing,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Expanded(child: LayoutBuilder(builder: (context, area) => _chords(context, area.biggest, now))),
-              _bars(context),
-            ]),
+            child: OrientationBuilder(
+              builder: (context, turned) => turned == Orientation.landscape
+                  ? _onItsSide(context, now)
+                  : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      Expanded(child: LayoutBuilder(builder: (context, area) => _chords(context, area.biggest, now))),
+                      _bars(context),
+                    ]),
+            ),
           ),
           Positioned.fill(
             child: AnimatedSwitcher(
@@ -308,6 +338,182 @@ class _PlayAlongState extends State<PlayAlong> {
           _SyncPill(inSync: !_lost, onTap: _fix),
         ]),
       );
+
+  // ------------------------------------------------------------------ on a music stand
+
+  /// The layout for a phone on its side: now on the left, next on the right, one row of bars.
+  Widget _onItsSide(BuildContext context, ChordInk now) {
+    final screen = MediaQuery.sizeOf(context), edges = MediaQuery.paddingOf(context), lost = _lost;
+    final left = math.max(44.0, edges.left), right = math.max(44.0, edges.right);
+    final bar = model.barOf(_state.beat), next = _state.nextLabel, drawn = _drawn;
+    final letters = lost ? Shades.text : now.letters;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Expanded(
+        child: LayoutBuilder(builder: (context, area) {
+          final high = area.maxHeight, shrink = math.min(1.0, high / 312);
+          final top = math.max(12.0, edges.top + 4);
+          final panelWidth = next == null
+              ? 0.0
+              : nextPanelWidth(_state.beatsToNext, diagrams: drawn != null) * math.min(1, screen.width / 844) + right - 44;
+          return ClipRect(
+            child: ColoredBox(
+              color: lost ? Shades.background : now.fill,
+              child: TweenAnimationBuilder(
+                tween: Tween<double>(end: panelWidth),
+                duration: _changed ? Duration.zero : motionOf(context),
+                curve: Curves.easeOut,
+                builder: (context, panel, buttons) {
+                  final label = shownChord(_state.label);
+                  final room = high - top - 28 - 18 * shrink; // below the title
+                  final tall = drawn != null && hasShape(label, drawn) ? math.min(236 * shrink, room) : 0.0;
+                  final wide = screen.width - left - 2 - panel - (tall > 0 ? tall * diagramShape + 28 : 20);
+                  final (size, width) = fitChord(label,
+                      wide: wide, high: math.min((drawn == null ? 231 : 210) * shrink, room - 4 * shrink), outlined: lost);
+                  return Stack(children: [
+                    Positioned(
+                      left: left + 4,
+                      right: math.max(panel, right + (widget.instrument == null ? 116 : 168)) + 16,
+                      top: top + 6,
+                      child: _sideHeader(letters),
+                    ),
+                    Positioned(
+                      left: left + 2,
+                      bottom: 22 * shrink,
+                      child: Semantics(
+                        label: 'Now $label',
+                        excludeSemantics: true,
+                        child: DefaultTextStyle.merge(
+                          style: TextStyle(color: letters),
+                          child: ChordText(label,
+                              size: size, width: width, outline: lost ? now.outline : null, textKey: const Key('current-chord')),
+                        ),
+                      ),
+                    ),
+                    if (tall > 0)
+                      Positioned(
+                        right: panel + 14,
+                        bottom: 18 * shrink,
+                        child: ChordDiagram(label, drawn!,
+                            height: tall, ink: letters, paper: lost ? Shades.background : now.fill),
+                      ),
+                    if (next != null)
+                      Positioned(
+                        right: 0,
+                        top: 0,
+                        bottom: 0,
+                        width: panel,
+                        child: _sideNext(next, panel, right, high - top - 44, shrink),
+                      ),
+                    Positioned(right: right, top: top, child: buttons!),
+                  ]);
+                },
+                child: Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
+                  if (widget.instrument != null)
+                    DiagramButton(
+                      on: widget.diagrams,
+                      size: 44,
+                      off: Shades.background,
+                      outlined: false,
+                      onPressed: () => widget.onDiagrams?.call(!widget.diagrams),
+                    ),
+                  _SyncPill(inSync: !lost, onTap: _fix),
+                ]),
+              ),
+            ),
+          );
+        }),
+      ),
+      Padding(
+        padding: EdgeInsets.fromLTRB(left, 11, right, math.max(21, edges.bottom + 6)),
+        child: BarGrid(
+          model: model,
+          first: bar ~/ 8 * 8,
+          count: 8,
+          perRow: 8,
+          height: 46,
+          fontSize: 23,
+          bar: bar,
+          beat: _state.beat,
+          outlined: lost,
+          onBar: (bar) => _act(() => model.seekToBar(bar)),
+        ),
+      ),
+    ]);
+  }
+
+  /// The title with the key and tempo beside it, or when the song was last heard.
+  Widget _sideHeader(Color letters) => DefaultTextStyle.merge(
+        style: TextStyle(color: letters),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, spacing: 12, children: [
+          Flexible(
+            child: Semantics(
+              header: true,
+              child: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: archivo(17, line: 22, weight: 800)),
+            ),
+          ),
+          Flexible(
+            flex: 2,
+            child: _lost
+                ? Text('${lastHeardText(model.player.tracker.sinceHeard)}. Still counting.',
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: archivo(14, line: 22, weight: 600))
+                : Text([if (widget.artist.isNotEmpty) widget.artist, model.about].join(' \u{b7} '),
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: archivo(14, line: 22, weight: 500)),
+          ),
+        ]),
+      );
+
+  /// [free] is the height below the buttons, which lie over this panel.
+  Widget _sideNext(String next, double panel, double right, double free, double shrink) {
+    final ink = chordInk(next), label = shownChord(next), beats = _state.beatsToNext, lost = _lost;
+    final letters = lost ? Shades.text : ink.letters, fill = lost ? Shades.background : ink.fill;
+    final drawn = _drawn;
+    final tall = drawn != null && hasShape(label, drawn)
+        ? math.max(0.0, math.min(math.min(214 * shrink, panel - 102 - right), free - 18 * shrink - 8))
+        : 0.0;
+    final (size, width) = fitChord(label,
+        wide: panel - (tall > 0 ? 32 + right + tall * diagramShape : 60),
+        high: math.min(105 * shrink, free - 104 * shrink - 8),
+        outlined: lost);
+    final digits = (drawn == null ? 72 : 56) * shrink;
+    return Semantics(
+      label: 'Next $label in $beats beat${beats == 1 ? '' : 's'}',
+      excludeSemantics: true,
+      child: DecoratedBox(
+        key: const Key('next-panel'),
+        decoration: BoxDecoration(
+          color: fill,
+          border: lost ? Border(left: BorderSide(color: ink.outline, width: 3)) : null,
+        ),
+        child: DefaultTextStyle.merge(
+          style: TextStyle(color: letters),
+          child: Stack(clipBehavior: Clip.none, children: [
+            Positioned(
+              left: 24,
+              bottom: 104 * shrink,
+              child: ChordText(label,
+                  size: size, width: width, outline: lost ? ink.outline : null, textKey: const Key('next-chord')),
+            ),
+            Positioned(
+              left: 24,
+              bottom: 24 * shrink,
+              child: MediaQuery.withNoTextScaling(
+                child: Row(crossAxisAlignment: CrossAxisAlignment.end, spacing: 10, children: [
+                  Text('$beats', style: archivo(digits, line: 0.7 * digits, weight: 800, width: 75, tabular: true)),
+                  Text(beats == 1 ? 'beat' : 'beats', style: archivo(16, line: 14, weight: 700)),
+                ]),
+              ),
+            ),
+            if (tall > 0)
+              Positioned(
+                right: right,
+                bottom: 18 * shrink,
+                child: ChordDiagram(label, drawn!, height: tall, ink: letters, paper: fill),
+              ),
+          ]),
+        ),
+      ),
+    );
+  }
 
   // --------------------------------------------------------------- bars and controls
 

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jazam/app/screens/fix_timing.dart';
 import 'package:jazam/app/screens/play_along.dart';
@@ -145,6 +146,100 @@ void main() {
     await settle(tester);
     expect(find.byType(ChordDiagram), findsNWidgets(2));
     await looksLike('lost_bass');
+  });
+
+  group('on a music stand', () {
+    const side = Size(844, 390);
+
+    testWidgets('now on the left, next on the right, over a row of eight bars', (tester) async {
+      final (model, tracker, clock) = song();
+      double panel() => tester.getSize(find.byKey(const Key('next-panel'))).width;
+      Future<List<double>> widths({Instrument? instrument}) async {
+        clock.now = 0;
+        tracker.observe(0.05, 0);
+        await show(tester, screen(model, instrument: instrument), size: side, padding: EdgeInsets.zero);
+        final out = <double>[];
+        for (final beat in [0, 4, 5, 6, 7]) {
+          clock.now = beat * 0.5;
+          await settle(tester);
+          out.add(panel());
+        }
+        return out;
+      }
+
+      expect(await widths(), [250, 290, 335, 380, 430]);
+      expect(find.byType(BarCell), findsNWidgets(8));
+      expect(find.text('Chart'), findsNothing);
+      expect(find.bySemanticsLabel('Back'), findsNothing);
+      expect(find.text('Ben E. King \u{b7} A major \u{b7} 120 BPM'), findsOneWidget);
+      await looksLike('stand_last_beat');
+      expect(await widths(instrument: Instrument.guitar), [310, 334, 358, 380, 400]);
+      await looksLike('stand_guitar_last_beat');
+      clock.now = 20;
+      await settle(tester);
+      expect(find.text('Last heard 20 seconds ago. Still counting.'), findsOneWidget);
+      await looksLike('stand_lost');
+    });
+
+    testWidgets('turning the phone in the middle of a song', (tester) async {
+      final (model, tracker, _) = song();
+      tracker.observe(19.1, 0);
+      final playing = screen(model);
+      await show(tester, playing);
+      await settle(tester);
+      await show(tester, playing, size: side, padding: EdgeInsets.zero);
+      await settle(tester);
+      expect((chord(tester, 'current-chord'), chord(tester, 'next-chord')), ('Em', 'C'));
+      expect((chord(tester, 'sync-state'), tracker.position()), ('In sync', 19.1));
+      await looksLike('stand');
+      await show(tester, playing);
+      await settle(tester);
+      expect(chord(tester, 'current-chord'), 'Em');
+      expect(find.text('Chart'), findsOneWidget);
+    });
+
+    testWidgets('only this screen turns, and not under Fix the timing', (tester) async {
+      final asked = <int>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'SystemChrome.setPreferredOrientations') asked.add((call.arguments as List).length);
+        return null;
+      });
+      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      final (model, tracker, _) = song();
+      tracker.observe(0.05, 0);
+      final fixing = ValueNotifier(false);
+      await show(tester, screen(model, fixing: fixing));
+      fixing.value = true;
+      await settle(tester);
+      fixing.value = false;
+      await settle(tester);
+      await tester.pumpWidget(const SizedBox());
+      expect(asked, [3, 1, 3, 1]);
+    });
+
+    testWidgets('fits short screens, cutouts and large text', (tester) async {
+      final (model, tracker, clock) = song();
+      for (final (size, scale, padding) in [
+        (const Size(640, 360), 1.0, EdgeInsets.zero),
+        (const Size(568, 320), 1.3, const EdgeInsets.only(top: 24, bottom: 24)),
+        (side, 1.5, const EdgeInsets.only(left: 60, right: 60, top: 24, bottom: 24)),
+      ]) {
+        for (final instrument in [null, ...Instrument.values]) {
+          for (final now in [0.0, 3.55, 20.0]) {
+            clock.now = 0;
+            tracker.observe(0.05, 0);
+            clock.now = now;
+            await show(tester, screen(model, instrument: instrument), size: size, textScale: scale, padding: padding);
+            await settle(tester);
+            expect(tester.takeException(), isNull, reason: '$size $scale $instrument $now');
+          }
+        }
+      }
+      await looksLike('stand_cutout');
+      await show(tester, screen(model, fixing: ValueNotifier(true)), size: const Size(640, 360));
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+    });
   });
 
   testWidgets('three beats in a bar, without a sheet', (tester) async {

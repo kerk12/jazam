@@ -13,7 +13,6 @@ import 'package:jazam/core/prepare_status.dart';
 import 'package:jazam/core/sheet.dart';
 import 'package:jazam/core/timeline.dart';
 import 'package:jazam/core/tracker.dart';
-import 'package:jazam/main.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fakes.dart' show NoMicrophone;
@@ -175,7 +174,7 @@ void main() {
       engine: 'sheet',
     );
     session.live = LiveModel(analysis, LivePlayer(tracker, 180));
-    await tester.pumpWidget(JazamApp(session: session));
+    await showApp(tester, session);
     session.go(Phase.live);
     await tester.pump();
     await tester.tap(find.byKey(const Key('sync-state')));
@@ -198,7 +197,7 @@ void main() {
     final (model, tracker, _) = song();
     tracker.observe(10, 0);
     session.live = model;
-    await tester.pumpWidget(JazamApp(session: session));
+    await showApp(tester, session);
     session.go(Phase.live);
     await tester.pump();
     Future<void> settle() async {
@@ -225,7 +224,7 @@ void main() {
 
   testWidgets('going back stops the run, and leaves the app only from the start', (tester) async {
     final session = StubSession();
-    await tester.pumpWidget(JazamApp(session: session));
+    await showApp(tester, session);
     for (final phase in [Phase.listening, Phase.preparing]) {
       session.go(phase);
       await tester.pump();

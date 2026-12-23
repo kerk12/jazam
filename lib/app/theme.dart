@@ -131,3 +131,6 @@ SystemUiOverlayStyle barsOn({required bool darkIcons}) => SystemUiOverlayStyle(
 void registerFontLicence() => LicenseRegistry.addLicense(() async* {
       yield LicenseEntryWithLineBreaks(['Archivo'], await rootBundle.loadString('assets/fonts/OFL.txt'));
     });
+
+/// How the screens other than Play along are held.
+const upright = [DeviceOrientation.portraitUp];

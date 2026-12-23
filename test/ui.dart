@@ -3,10 +3,12 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jazam/app/session.dart';
 import 'package:jazam/app/theme.dart';
 import 'package:jazam/core/chords.dart';
 import 'package:jazam/core/live.dart';
 import 'package:jazam/core/tracker.dart';
+import 'package:jazam/main.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The size of the artboards.
@@ -28,6 +30,15 @@ Future<void> show(WidgetTester tester, Widget child,
     ),
     home: Material(color: Shades.background, child: child),
   ));
+}
+
+/// Shows the whole app around [session], on an upright phone.
+Future<void> showApp(WidgetTester tester, Session session) async {
+  tester.view
+    ..physicalSize = artboard
+    ..devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(JazamApp(session: session));
 }
 
 /// Compares the screen with test/goldens/ui/[name].png. Other systems draw text slightly
