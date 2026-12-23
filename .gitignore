@@ -47,7 +47,7 @@ app.*.map.json
 # Widget Preview related
 .widget_preview/
 
-# Chord provider modules added at build time (docs/REDESIGN_ROADMAP.md)
+# Providers added at build time (docs/EXTERNAL_PROVIDERS.md)
 /external/
 
 # Local Claude Code settings

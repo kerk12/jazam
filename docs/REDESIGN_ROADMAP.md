@@ -14,25 +14,17 @@ Status: batches 1 and 2 are done. Next is batch 3.
 
 ### Adding one to a build
 
-A provider lives in its own folder under `external/`, which git ignores. It is usually a separate private repo, cloned there. It has its own entry point:
-
-```dart
-// external/<module>/main.dart
-import 'package:jazam/main.dart';
-
-import 'my_provider.dart';
-
-void main() => runJazam(chordProviders: [MyProvider()]);
-```
+[EXTERNAL_PROVIDERS.md](EXTERNAL_PROVIDERS.md) explains it in full. In short: each provider module has its own folder under `external/`, which git ignores, with a `provider.dart` in it. `tool/external.dart` finds them and generates `external/main.dart`, the entry point:
 
 | Task | Command |
 |---|---|
 | Open build | `flutter build apk` |
-| Build with a provider | `flutter build apk -t external/<module>/main.dart` |
-| Run with a provider | `flutter run -t external/<module>/main.dart` |
-| Test the module | `flutter test external/<module>/test` |
+| Find the modules | `dart run tool/external.dart` |
+| Build with providers | `flutter build apk -t external/main.dart` |
+| Run with providers | `flutter run -t external/main.dart` |
+| Test a module | `flutter test external/<module>/test` |
 
-The module has no `pubspec.yaml`. It uses the app's packages, so it cannot add its own. That is deliberate: a package dependency, even one set in `pubspec_overrides.yaml`, would write the module's name into the committed `pubspec.lock`.
+A module has no `pubspec.yaml`. It uses the app's packages, so it cannot add its own. That is deliberate: a package dependency, even one set in `pubspec_overrides.yaml`, would write the module's name into the committed `pubspec.lock`.
 
 ### The contract
 
@@ -106,14 +98,7 @@ A song provider finds a recording of a song and downloads it. The app uses the r
 
 ### Adding one to a build
 
-It works like a chord provider: same `external/` folder, same entry point, same build commands.
-
-```dart
-void main() => runJazam(
-      chordProviders: [MyChordProvider()],
-      songProviders: [MySongProvider(), YoutubeProvider()],
-    );
-```
+It works like a chord provider: same `external/` folder, same `provider.dart`, same build commands. It goes in the `songs` of the module's `ExternalProviders`.
 
 - The list is in order of preference.
 - Leaving `songProviders` out gives `[YoutubeProvider()]`. That default sits in `lib/main.dart`.
@@ -486,7 +471,7 @@ Tests: each retention choice with a fake clock, the total, and an interrupted de
 
 - [ ] Settle the open decisions below.
 - [ ] Add a licence, third-party notices and a real README.
-- [ ] Write `docs/PROVIDERS.md` from the two provider sections above, with a small example of each that reads local files.
+- [ ] Check that `docs/EXTERNAL_PROVIDERS.md` still matches the two contracts.
 - [ ] Cut this roadmap down to what is still ahead, or remove it.
 - [ ] Set up release signing. Release builds use the debug key today.
 - [ ] Check that `test/goldens/local/`, `external/` and `.claude/` are not in the commit.

@@ -1,4 +1,4 @@
-/// Recordings of songs. See docs/REDESIGN_ROADMAP.md for how a build gets a provider.
+/// Recordings of songs. See docs/EXTERNAL_PROVIDERS.md for how a build gets a provider.
 library;
 
 /// A source of song recordings.

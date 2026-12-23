@@ -1,4 +1,4 @@
-/// Chords from outside the app. See docs/REDESIGN_ROADMAP.md for how a build gets a provider.
+/// Chords from outside the app. See docs/EXTERNAL_PROVIDERS.md for how a build gets a provider.
 library;
 
 import 'sheet.dart';
