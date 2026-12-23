@@ -1,7 +1,9 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app/live_view.dart';
 import 'app/session.dart';
+import 'app/theme.dart';
 import 'core/chord_provider.dart';
 import 'core/song_provider.dart';
 import 'core/youtube.dart';
@@ -13,6 +15,10 @@ void main() => runJazam();
 /// [chordProviders] and [songProviders] are in order of preference. Passing [songProviders]
 /// replaces the default, YouTube; an empty list gives an app that cannot download songs.
 void runJazam({List<ChordProvider> chordProviders = const [], List<SongProvider>? songProviders}) {
+  WidgetsFlutterBinding.ensureInitialized();
+  registerFontLicence();
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]); // until there is a layout for a phone on its side
   runApp(JazamApp(chordProviders: chordProviders, songProviders: songProviders ?? [YoutubeProvider()]));
 }
 
@@ -29,10 +35,7 @@ class JazamApp extends StatelessWidget {
     return MaterialApp(
       title: 'Jazam',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF38BDF8), brightness: Brightness.dark),
-        scaffoldBackgroundColor: const Color(0xFF10141B),
-      ),
+      theme: jazamTheme(),
       home: HomePage(session: session, chordProviders: chordProviders, songProviders: songProviders),
     );
   }

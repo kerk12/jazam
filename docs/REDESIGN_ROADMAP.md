@@ -8,7 +8,7 @@ Three rules hold throughout:
 2. **The app is complete without a provider.** It then works the chords out from the recording. Every screen has to make sense in that build.
 3. **Recordings come through `SongProvider`.** The YouTube provider ships with the app for now. Only `lib/main.dart` names it, so it can move out later without touching the rest.
 
-Status: batches 1 and 2 are done. Next is batch 3.
+Status: batches 1 to 3 are done. Next is batch 4.
 
 ## Chord providers
 
@@ -302,13 +302,17 @@ No visual change. YouTube works from behind `SongProvider`.
 
 Tests: `test/providers_test.dart` and `test/youtube_test.dart`.
 
-### Batch 3: Design foundations
+### Batch 3: Design foundations (done)
+
+The pieces the screens are built from. `test/ui.dart` has the helpers for widget tests, and `test/goldens/ui/` the images, which are only compared on Windows. `flutter test --update-goldens` writes them again.
 
 - Bundle Archivo as an asset, with its licence file registered in `LicenseRegistry`. Nothing is fetched at run time. Set width through `FontVariation('wdth', ...)`.
-- `lib/app/theme.dart`: neutrals, chord colours and text styles from the tables above. One function gives a label's fill, letters and outline. It replaces `chordColor` in `live_view.dart`.
+- `lib/app/theme.dart`: neutrals, chord colours and text styles from the tables above. `chordInk` gives a label's fill, letters and outline.
 - `lib/app/widgets/`: primary and outlined buttons, back button, radio row, segmented switch, step row, bar cell, song strip (runs of chord colour with a playhead) and petal wheel.
 - Petal wheel: 12 petals of 30 degrees in a 350 unit box, inner radius 64, gap 2.2. Outer radius is 172 for natural notes and 126 for the rest.
-- App name "Jazam", the petal wheel as launcher icon, and a `#12141A` splash with no white flash.
+- `ChordText` and `fitChord`: a chord as large as its box allows, filled or outlined.
+- App name "Jazam", the petal wheel as launcher icon (written by `tool/icon.py`), and a `#12141A` splash with no white flash.
+- The app stays upright until batch 11 brings the layout for a phone on its side.
 
 Tests: the fill for all 24 triads, `A7sus4`, `F#m7`, `G/B`, `Bdim` and `N`. Golden images for the widgets.
 

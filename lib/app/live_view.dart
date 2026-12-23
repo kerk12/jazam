@@ -4,19 +4,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/chords.dart';
 import '../core/live.dart';
-import '../core/vocab.dart';
+import 'theme.dart';
 
-const _major = Color(0xFF38BDF8), _minor = Color(0xFFE879F9), _colour = Color(0xFFFBBF24);
-const _dim = Color(0xFF7C8594);
+const _dim = Shades.secondary;
 
-Color chordColor(String label) => switch (chordFamily(label)) {
-      ChordFamily.major => _major,
-      ChordFamily.minor => _minor,
-      ChordFamily.colour => _colour,
-      ChordFamily.none => _dim,
-    };
+Color _onDark(String label) => chordInk(label).outline;
 
-String _shown(String label) => label == noChord ? 'N.C.' : label;
 
 /// The live display: current chord, next chord, bar grid, sync state and the manual controls.
 class LiveView extends StatefulWidget {
@@ -132,9 +125,9 @@ class _LiveViewState extends State<LiveView> {
                   alignment: Alignment.centerLeft,
                   fit: BoxFit.scaleDown,
                   child: Text(
-                    _shown(state.label),
+                    shownChord(state.label),
                     key: const Key('current-chord'),
-                    style: TextStyle(fontSize: 110, fontWeight: FontWeight.w800, color: chordColor(state.label), height: 1.1),
+                    style: TextStyle(fontSize: 110, fontWeight: FontWeight.w800, color: _onDark(state.label), height: 1.1),
                   ),
                 ),
               ),
@@ -146,9 +139,9 @@ class _LiveViewState extends State<LiveView> {
                     const Text('next', style: TextStyle(color: _dim)),
                     FittedBox(
                       fit: BoxFit.scaleDown,
-                      child: Text(_shown(next),
+                      child: Text(shownChord(next),
                           key: const Key('next-chord'),
-                          style: TextStyle(fontSize: 34, fontWeight: FontWeight.w700, color: chordColor(next))),
+                          style: TextStyle(fontSize: 34, fontWeight: FontWeight.w700, color: _onDark(next))),
                     ),
                     if (beats > 0) Text('in $beats beat${beats == 1 ? '' : 's'}', style: const TextStyle(color: _dim)),
                   ],
@@ -269,7 +262,7 @@ class _LiveViewState extends State<LiveView> {
     final label = labels[i];
     final isCurrent = i == current;
     final changes = i == rowStart || label != labels[i - 1] || isCurrent;
-    final color = chordColor(label);
+    final color = _onDark(label);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => _act(() => model.seekToBeat(i)),
