@@ -8,7 +8,7 @@ Three rules hold throughout:
 2. **The app is complete without a provider.** It then works the chords out from the recording. Every screen has to make sense in that build.
 3. **Recordings come through `SongProvider`.** The YouTube provider ships with the app for now. Only `lib/main.dart` names it, so it can move out later without touching the rest.
 
-Status: batches 1 to 7 are done. Next is batch 8.
+Status: batches 1 to 8 are done. Next is batch 9.
 
 ## Chord providers
 
@@ -389,12 +389,15 @@ Keep the `current-chord` and `next-chord` keys, which the tests use. Tests: pane
 
 Tests: lost and found again, a manual fix while lost, and the "Previous" label on both sides of the one-second limit.
 
-### Batch 8: Full chart
+### Batch 8: Full chart (done)
+
+`lib/app/screens/chart.dart`, over `LiveModel.chart`. Screens opened from another one are routes of the `Navigator`; `Home` closes them when the session moves on. The bars are `BarGrid`, shared with Play along.
 
 - Header: back, title, "A major · 117 BPM · 4 beats a bar", and a button to Chord settings (hidden until batch 9).
 - **That button is the only way into Chord settings**, so it always shows. It reads "Capo 2" when the sheet has a capo, else "Chords".
 - Sections with name and start time, four bars a row, 44 high. A label shows at the start of a row, on a change, and on the current bar.
-- The chart follows the song until the user scrolls, then again after a few seconds. Tapping a bar resyncs.
+- A section begins at the bar nearest to where the sheet's walk enters it. Without a sheet there is one section, "Whole song".
+- The chart follows the song until the user scrolls, then again after 4 seconds. Tapping a bar resyncs.
 - A 92 px footer shows now and next, with the bar and time. It leads back to Play along.
 
 Tests: labels and section splits, and follow and pause.

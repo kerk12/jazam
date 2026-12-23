@@ -7,7 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/chords.dart';
 import '../../core/live.dart';
 import '../theme.dart';
-import '../widgets/bar_cell.dart';
+import '../widgets/bar_grid.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chord_text.dart';
 import '../widgets/song_strip.dart';
@@ -36,12 +36,13 @@ class PlayAlong extends StatefulWidget {
     required this.artist,
     required this.onBack,
     required this.fixing,
+    required this.onChart,
     this.strongMatch,
   });
 
   final LiveModel model;
   final String title, artist;
-  final VoidCallback onBack;
+  final VoidCallback onBack, onChart;
   final ValueNotifier<bool> fixing; // whether Fix the timing is open; the back gesture closes it
   final bool? Function()? strongMatch; // about the latest match, when there was one
 
@@ -54,6 +55,7 @@ class _PlayAlongState extends State<PlayAlong> {
   late LiveState _state = model.state;
   Object? _look; // everything on the screen that changes with time
   bool _changed = false; // the chord changed since the last look
+  bool _covered = false; // by another screen
 
   LiveModel get model => widget.model;
   bool get _lost => !model.player.playing;
@@ -66,6 +68,21 @@ class _PlayAlongState extends State<PlayAlong> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _covered = !(ModalRoute.isCurrentOf(context) ?? true);
+    _look = null;
+  }
+
+  @override
+  void didUpdateWidget(PlayAlong old) {
+    super.didUpdateWidget(old);
+    if (old.model == model) return;
+    _state = model.state;
+    _look = null;
+  }
+
+  @override
   void dispose() {
     _timer.cancel();
     widget.fixing.removeListener(_redraw);
@@ -74,6 +91,7 @@ class _PlayAlongState extends State<PlayAlong> {
 
   /// Thirty times a second: redraw only when something on screen would change.
   void _tick() {
+    if (_covered) return;
     final state = model.state;
     final playing = model.player.playing;
     // The "last heard" line and the targets of Previous only show when it is needed.
@@ -264,7 +282,15 @@ class _PlayAlongState extends State<PlayAlong> {
           Text('Bar ${bar + 1} of ${model.bars}', style: secondary),
         ]),
         const SizedBox(height: 8),
-        _BarRows(model: model, bar: bar, beat: _state.beat, outlined: _lost, onBar: (bar) => _act(() => model.seekToBar(bar))),
+        BarGrid(
+          model: model,
+          first: bar ~/ 4 * 4,
+          count: 8,
+          bar: bar,
+          beat: _state.beat,
+          outlined: _lost,
+          onBar: (bar) => _act(() => model.seekToBar(bar)),
+        ),
         const SizedBox(height: 12),
         ExcludeSemantics(
           child: SongStrip(
@@ -280,19 +306,27 @@ class _PlayAlongState extends State<PlayAlong> {
           Text(fmtTime(_state.position.floorToDouble()), style: small),
           Text(fmtTime(model.analysis.duration), style: small),
         ]),
-        if (_lost) ...[
-          const SizedBox(height: 10),
-          PillButton('Set the timing by hand', height: 50, fontSize: 15, onPressed: _fix),
-        ] else if (model.hasSecondSet) ...[
-          const SizedBox(height: 10),
-          SegmentedSwitch(
+        const SizedBox(height: 10),
+        _controls(),
+      ]),
+    );
+  }
+
+  Widget _controls() {
+    final chart = PillButton('Chart', kind: ButtonKind.outlined, height: 50, fontSize: 14, padding: 18, onPressed: widget.onChart);
+    return Row(spacing: 8, children: [
+      if (_lost)
+        Expanded(child: PillButton('Set the timing by hand', height: 50, fontSize: 15, onPressed: _fix))
+      else if (model.hasSecondSet)
+        Expanded(
+          child: SegmentedSwitch(
             labels: [model.capo > 0 ? 'Capo ${model.capo}' : 'As written', 'Sounding'],
             selected: model.extended ? 1 : 0,
             onSelected: (choice) => _act(() => model.showExtended(choice == 1)),
           ),
-        ],
-      ]),
-    );
+        ),
+      if (_lost || model.hasSecondSet) chart else Expanded(child: chart),
+    ]);
   }
 }
 
@@ -331,46 +365,5 @@ class _SyncPill extends StatelessWidget {
             ),
           ),
         ),
-      );
-}
-
-/// Two rows of four bars: the row the song is in, and the one after it.
-class _BarRows extends StatelessWidget {
-  const _BarRows({required this.model, required this.bar, required this.beat, required this.outlined, required this.onBar});
-
-  final LiveModel model;
-  final int bar, beat;
-  final bool outlined;
-  final ValueChanged<int> onBar;
-
-  static const _perRow = 4, _gap = 3.0, _height = 54.0;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-        height: 2 * _height + _gap,
-        child: LayoutBuilder(builder: (context, box) {
-          final wide = (box.maxWidth - (_perRow - 1) * _gap) / _perRow;
-          final first = bar ~/ _perRow * _perRow;
-          final shown = [for (var b = first; b < first + 2 * _perRow && b < model.bars; b++) if (b != bar) b, bar];
-          return Stack(clipBehavior: Clip.none, children: [
-            for (final b in shown) // the current bar last, so that its ring lies on top
-              Positioned(
-                key: ValueKey(b),
-                left: (b - first) % _perRow * (wide + _gap),
-                top: (b - first) ~/ _perRow * (_height + _gap),
-                width: wide,
-                child: BarCell(
-                  number: b + 1,
-                  parts: model.barParts(b),
-                  beatsPerBar: model.beatsPerBar,
-                  beat: b == bar ? beat - b * model.beatsPerBar : null,
-                  firstLabel: b % _perRow == 0 || model.startsNew(b),
-                  outlined: outlined,
-                  height: _height,
-                  onTap: () => onBar(b),
-                ),
-              ),
-          ]);
-        }),
       );
 }

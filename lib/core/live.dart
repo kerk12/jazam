@@ -5,6 +5,8 @@
 /// tracker where the song is.
 library;
 
+import 'dart:math' as math;
+
 import 'align.dart' show uncovered;
 import 'chords.dart';
 import 'tracker.dart';
@@ -12,6 +14,9 @@ import 'tracker.dart';
 const prevChordGrace = 1.0; // within this many seconds of a chord's start, "previous" goes one further back
 const syncStep = 0.025; // seconds per press of the shift buttons
 const seekStep = 1.0; // seconds per press of the -1 s / +1 s buttons
+
+/// A part of the song on the chart: whole bars, from bar [first].
+typedef ChartSection = ({String name, double start, int first, int bars});
 
 /// Beats in a row with the same chord, within one bar.
 typedef BarPart = ({String label, int beats});
@@ -100,9 +105,34 @@ class LiveModel {
       if (start > position + 1e-3) break;
       name = next;
     }
-    if (name == uncovered) return 'No chords';
-    return name.replaceFirst(RegExp(r'^block (?=\d+$)'), 'Part '); // a section without a name
+    return _sectionName(name);
   }
+
+  static String _sectionName(String name) => name == uncovered
+      ? 'No chords'
+      : name.replaceFirst(RegExp(r'^block (?=\d+$)'), 'Part '); // a section without a name
+
+  double barStart(int bar) => analysis.beats[bar * beatsPerBar];
+
+  /// The song as sections of whole bars. A section begins at the bar nearest to where it is
+  /// heard; one that gets no bar that way is left out.
+  late final List<ChartSection> chart = () {
+    final starts = <int, String>{0: 'Whole song'}; // first bar -> name, in order
+    for (final (at, name) in sections) {
+      final beat = math.max(0, beatAt(at + 1e-3));
+      starts[math.min((beat / beatsPerBar).round(), bars - 1)] = _sectionName(name);
+    }
+    final firsts = starts.keys.toList();
+    return [
+      for (final (i, first) in firsts.indexed)
+        (
+          name: starts[first]!,
+          start: first == 0 ? 0.0 : barStart(first),
+          first: first,
+          bars: (i + 1 < firsts.length ? firsts[i + 1] : bars) - first,
+        ),
+    ];
+  }();
 
   /// Key and tempo of the recording.
   String get about => '${analysis.key} \u{b7} ${analysis.tempo.toStringAsFixed(0)} BPM';

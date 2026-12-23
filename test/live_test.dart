@@ -95,6 +95,22 @@ void main() {
     expect(three.barParts(1), [(label: 'C', beats: 1), (label: 'F', beats: 2)]);
   });
 
+  test('the chart: sections of whole bars', () {
+    final (plain, _, _) = makeModel(); // 8 bars of 2 s
+    expect(plain.chart, [(name: 'Whole song', start: 0.0, first: 0, bars: 8)]);
+    final model = LiveModel(plain.analysis, plain.player, sections: const [
+      (0, '(no chord)'),
+      (4.5, 'Verse 1'), // a beat late: still the bar at 4 s
+      (7.5, 'block 3'), // a beat early: the bar at 8 s
+      (8.5, 'Chorus'), // takes the bar of the one before it
+    ]);
+    expect(model.chart, [
+      (name: 'No chords', start: 0.0, first: 0, bars: 2),
+      (name: 'Verse 1', start: 4.0, first: 2, bars: 2),
+      (name: 'Chorus', start: 8.0, first: 4, bars: 4),
+    ]);
+  });
+
   test('the name of the section', () {
     final (plain, _, _) = makeModel();
     expect(plain.sectionAt(5), 'Whole song');

@@ -18,6 +18,8 @@ class BarCell extends StatelessWidget {
     this.firstLabel = true,
     this.outlined = false,
     this.height = 54,
+    this.fontSize = 25,
+    this.ticks = true,
   });
 
   final int number; // from 1
@@ -27,7 +29,8 @@ class BarCell extends StatelessWidget {
   final int? beat; // of this bar, from 0, when the song is here; -1 just before it starts
   final bool firstLabel; // false when the bar only carries on the chord before it
   final bool outlined;
-  final double height;
+  final double height, fontSize;
+  final bool ticks; // whether the current bar shows its beats
 
   @override
   Widget build(BuildContext context) {
@@ -57,7 +60,7 @@ class BarCell extends StatelessWidget {
                 for (final (i, part) in parts.indexed)
                   SizedBox(width: perBeat * part.beats, child: _part(part, perBeat * part.beats, i > 0 || firstLabel || beat != null)),
               ]),
-              if (beat != null) Positioned(left: 6, right: 6, bottom: 6, child: _ticks(beat)),
+              if (beat != null && ticks) Positioned(left: 6, right: 6, bottom: 6, child: _ticks(beat)),
             ]);
           }),
         ),
@@ -70,7 +73,7 @@ class BarCell extends StatelessWidget {
     final whole = part.beats == beatsPerBar;
     final width = text.length > 2 || !whole ? 62.0 : 75.0, inset = whole ? 10.0 : 6.0;
     return Container(
-      padding: EdgeInsets.only(left: inset, bottom: 4),
+      padding: EdgeInsets.only(left: inset, bottom: ticks ? 4 : 0),
       alignment: Alignment.centerLeft,
       decoration: BoxDecoration(
         color: outlined ? Shades.background : ink.fill,
@@ -83,7 +86,7 @@ class BarCell extends StatelessWidget {
               softWrap: false,
               overflow: TextOverflow.visible,
               textScaler: TextScaler.noScaling,
-              style: archivo(math.min(25, fitWidth(text, math.max(1, wide - inset - 4), width: width)),
+              style: archivo(math.min(fontSize, fitWidth(text, math.max(1, wide - inset - 4), width: width)),
                   weight: 800, width: width, spacing: -0.02, color: outlined ? Shades.text : ink.letters),
             )
           : null,

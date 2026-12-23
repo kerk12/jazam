@@ -1,54 +1,11 @@
-import 'dart:typed_data';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jazam/app/screens/fix_timing.dart';
 import 'package:jazam/app/screens/play_along.dart';
 import 'package:jazam/app/widgets/bar_cell.dart';
-import 'package:jazam/core/chords.dart';
 import 'package:jazam/core/live.dart';
-import 'package:jazam/core/tracker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'ui.dart';
-
-class FakeClock {
-  double now = 0.0;
-  double call() => now;
-}
-
-/// 88 bars at 120 BPM, a bar being [per] beats: G G Em Em C/D G G, over and over.
-/// With a second set two semitones up when there is a [capo].
-(LiveModel, SyncTracker, FakeClock) song({int per = 4, int? capo = 2}) {
-  const written = ['G', 'Em', 'C', 'D', 'G'], sounding = ['A', 'F#m', 'D', 'E', 'A'];
-  final lengths = [2 * per, 2 * per, per - per ~/ 2, per ~/ 2, 2 * per];
-  const beatSeconds = 0.5;
-  final beats = 88 * per;
-  List<ChordSegment> segments(List<String> labels) {
-    final out = <ChordSegment>[];
-    var at = 0;
-    for (var i = 0; at < beats; i++) {
-      final end = at + lengths[i % 5] < beats ? at + lengths[i % 5] : beats;
-      out.add(ChordSegment(at * beatSeconds, end * beatSeconds, labels[i % 5]));
-      at = end;
-    }
-    return mergeAdjacent(out);
-  }
-
-  final analysis = Analysis(
-    duration: beats * beatSeconds,
-    tempo: 120,
-    key: 'A major',
-    beats: Float64List.fromList([for (var i = 0; i < beats; i++) i * beatSeconds]),
-    segments: segments(written),
-    engine: 'sheet',
-    extendedSegments: capo == null ? null : segments(sounding),
-  );
-  final clock = FakeClock();
-  final tracker = SyncTracker(clock: clock.call);
-  final model = LiveModel(analysis, LivePlayer(tracker, analysis.duration),
-      beatsPerBar: per, capo: capo ?? 0, sections: capo == null ? const [] : const [(0, 'Intro'), (16, 'Verse 1')]);
-  return (model, tracker, clock);
-}
 
 void main() {
   String chord(WidgetTester tester, String key) => tester.widget<Text>(find.byKey(Key(key))).data!;
@@ -65,6 +22,7 @@ void main() {
         title: 'Stand By Me',
         artist: 'Ben E. King',
         onBack: onBack ?? () {},
+        onChart: () {},
         fixing: fixing ?? ValueNotifier(false),
         strongMatch: () => strong,
       );

@@ -190,6 +190,36 @@ void main() {
     expect(find.text('Listen'), findsOneWidget);
   });
 
+  testWidgets('the chart opens over Play along, and closes when the song is left', (tester) async {
+    final session = StubSession();
+    final (model, tracker, _) = song();
+    tracker.observe(10, 0);
+    session.live = model;
+    await tester.pumpWidget(JazamApp(session: session));
+    session.go(Phase.live);
+    await tester.pump();
+    Future<void> settle() async {
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    await tester.tap(find.text('Chart'));
+    await settle();
+    expect(find.byKey(const Key('chart-footer')), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await settle();
+    expect(find.byKey(const Key('chart-footer')), findsNothing);
+    expect(find.byKey(const Key('current-chord')), findsOneWidget);
+    expect(session.stops, 0);
+
+    await tester.tap(find.text('Chart'));
+    await settle();
+    session.go(Phase.idle);
+    await settle();
+    expect(find.byKey(const Key('chart-footer')), findsNothing);
+    expect(find.text('Listen'), findsOneWidget);
+  });
+
   testWidgets('going back stops the run, and leaves the app only from the start', (tester) async {
     final session = StubSession();
     await tester.pumpWidget(JazamApp(session: session));

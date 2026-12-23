@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/chord_provider.dart';
 import '../core/song_provider.dart';
+import 'screens/chart.dart';
 import 'screens/listening.dart';
 import 'screens/play_along.dart';
 import 'screens/preparing.dart';
@@ -27,9 +28,38 @@ class _HomeState extends State<Home> {
       Session(chordProviders: widget.chordProviders, songProviders: widget.songProviders);
 
   final ValueNotifier<bool> _fixing = ValueNotifier(false); // Fix the timing is open
+  late Phase _phase = session.phase;
+
+  @override
+  void initState() {
+    super.initState();
+    session.addListener(_followPhase);
+  }
+
+  /// The screens opened from here belong to the phase they were opened in.
+  void _followPhase() {
+    if (session.phase == _phase) return;
+    _phase = session.phase;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+  }
+
+  /// Opens a screen on top of this one. It is built anew whenever the session changes.
+  void _open(Widget Function(BuildContext context) screen) => Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => AnnotatedRegion<SystemUiOverlayStyle>(
+          value: barsOn(darkIcons: false),
+          child: Scaffold(body: ListenableBuilder(listenable: session, builder: (context, _) => screen(context))),
+        ),
+      ));
+
+  void _openChart() => _open((context) {
+        final live = session.live;
+        if (live == null) return const SizedBox(); // on its way out
+        return ChartScreen(model: live, title: session.song?.title ?? '', onBack: () => Navigator.of(context).pop());
+      });
 
   @override
   void dispose() {
+    session.removeListener(_followPhase);
     _fixing.dispose();
     if (widget.session == null) session.dispose();
     super.dispose();
@@ -77,6 +107,7 @@ class _HomeState extends State<Home> {
           fixing: _fixing,
           strongMatch: () => session.strongMatch,
           onBack: _leave,
+          onChart: _openChart,
         ),
       _ => PreparingScreen(
           title: session.match?.title ?? '',
