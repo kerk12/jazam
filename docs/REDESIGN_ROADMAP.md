@@ -8,7 +8,7 @@ Three rules hold throughout:
 2. **The app is complete without a provider.** It then works the chords out from the recording. Every screen has to make sense in that build.
 3. **Recordings come through `SongProvider`.** The YouTube provider ships with the app for now. Only `lib/main.dart` names it, so it can move out later without touching the rest.
 
-Status: batches 1 to 5 are done. Next is batch 6.
+Status: batches 1 to 6 are done. Next is batch 7.
 
 ## Chord providers
 
@@ -349,9 +349,7 @@ Tests: progress events against a fake `ShazamClient`, and the status text for ea
 
 Tests: step order with a sheet, without one, and with a failed lookup.
 
-### Batch 6: Play along
-
-Replaces `LiveView`.
+### Batch 6: Play along (done)
 
 - **Header** on the chord colour: back, title, "artist · key · BPM", and an "In sync" pill with a `#6FE986` dot. Status bar icons switch between dark and light with the colour.
 - **Now** fills the chord area, which is 540 of 844. **Next** is a panel at its foot that grows as the change nears:
@@ -361,14 +359,16 @@ Replaces `LiveView`.
 | Height | 122 | 150 | 182 | 220 | 262 |
 
 - Changes animate over 160 ms. On the beat where the chord changes, nothing animates.
-- Chord size: a single letter uses width 110, anything longer width 62. Take the largest size that fits the free height (capitals are 0.7 of the size) and the free width, 400 at most. Measure with `TextPainter`. The mockup only estimates letter widths.
+- Chord size: a single letter uses width 110, anything longer width 62. `fitChord` takes the largest size that fits the free height (capitals are 0.7 of the size) and the free width, 400 at most for a single letter.
+- On a chord area shorter than 540, the panel shrinks with it. After the last chord there is no panel.
 - Under it: the section name and "Bar 34 of 88", then two rows of four bars. Bars are 54 high and split when the chord changes inside them. The current bar has a double ring and one tick per beat. Tapping a bar says the song is there.
 - A 22 px song strip with a playhead, then the time and the total.
 - Controls, 50 high: the written / sounding switch, the diagram button (hidden until batch 10) and Chart (hidden until batch 8).
 - Switch labels: "Capo 2" when the sheet has a capo. A sheet with no capo can still sound in another key, so it then reads "As written". No switch when there is only one chord set.
-- `LiveModel` gains bars, sections and beats per bar for the view. Section names come from `sectionWalk` in `align.dart`, carried on `Alignment`. Without a sheet there is one section, "Whole song".
+- `LiveModel` gains bars, sections and beats per bar for the view. Section names come from `sectionWalk` in `align.dart`, carried on `Alignment`. Where the sheet does not cover the recording it reads "No chords". Without a sheet there is one section, "Whole song".
+- With one chord set, and until batch 8 brings Chart, there is no row of controls and the chord area takes its place.
 
-Keep the `current-chord` and `next-chord` keys, which the tests use. Tests: panel heights by beats left, split bars, 3 beats in a bar, and tap to resync with the `FakeClock` pattern from `widget_test.dart`.
+Keep the `current-chord` and `next-chord` keys, which the tests use. Tests: panel heights by beats left, split bars, 3 beats in a bar, and tap to resync, in `test/play_along_test.dart`.
 
 ### Batch 7: Staying in time
 

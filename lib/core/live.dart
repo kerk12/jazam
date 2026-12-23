@@ -1,16 +1,20 @@
 /// What the live display shows at a song position, and what its controls do.
 ///
 /// The logic of chordomatic's play-along TUI as the PoC uses it (livechords/app.py): current
-/// chord, next chord and beats until it, bar and beat, the bar grid, and the keys that tell
-/// the tracker where the song is.
+/// chord, next chord and beats until it, bar and beat, the bars, and the controls that tell the
+/// tracker where the song is.
 library;
 
+import 'align.dart' show uncovered;
 import 'chords.dart';
 import 'tracker.dart';
 
 const prevChordGrace = 1.0; // within this many seconds of a chord's start, "previous" goes one further back
 const syncStep = 0.025; // seconds per press of the shift buttons
 const seekStep = 1.0; // seconds per press of the -1 s / +1 s buttons
+
+/// Beats in a row with the same chord, within one bar.
+typedef BarPart = ({String label, int beats});
 
 class LiveState {
   LiveState({
@@ -31,16 +35,22 @@ class LiveState {
 }
 
 class LiveModel {
-  LiveModel(this.analysis, this.player, {this.beatsPerBar = 4, this.notes = const ('', ''), bool extended = false}) {
+  LiveModel(
+    this.analysis,
+    this.player, {
+    this.beatsPerBar = 4,
+    this.capo = 0,
+    this.sections = const [],
+    bool extended = false,
+  }) {
     _useChords(extended);
   }
 
   final Analysis analysis;
   final LivePlayer player;
   final int beatsPerBar;
-
-  /// What to call the first and the second chord set (written / sounding).
-  final (String, String) notes;
+  final int capo; // of the sheet, 0 for none
+  final List<(double, String)> sections; // start time and name, in order; empty without a sheet
 
   bool extended = false;
   late List<String> labels; // one per beat
@@ -56,9 +66,46 @@ class LiveModel {
 
   bool get hasSecondSet => analysis.extendedSegments?.isNotEmpty ?? false;
 
-  String get note => extended && hasSecondSet ? notes.$2 : notes.$1;
+  /// How many bars the song has; the last may be short.
+  int get bars => (labels.length / beatsPerBar).ceil();
 
-  String get subtitle => '${analysis.key} \u{b7} ${analysis.tempo.toStringAsFixed(0)} BPM${note.isEmpty ? '' : ' \u{b7} $note'}';
+  /// The bar a beat is in, from 0. The time before the first beat counts as the first bar.
+  int barOf(int beat) => beat < 0 ? 0 : beat ~/ beatsPerBar;
+
+  /// The chords of a bar, with how long each lasts.
+  List<BarPart> barParts(int bar) {
+    final parts = <BarPart>[];
+    for (var i = bar * beatsPerBar; i < (bar + 1) * beatsPerBar && i < labels.length; i++) {
+      final label = labels[i];
+      if (parts.isNotEmpty && parts.last.label == label) {
+        parts.last = (label: label, beats: parts.last.beats + 1);
+      } else {
+        parts.add((label: label, beats: 1));
+      }
+    }
+    return parts;
+  }
+
+  /// Whether a bar starts with another chord than the one before it ended with.
+  bool startsNew(int bar) {
+    final beat = bar * beatsPerBar;
+    return beat == 0 || labels[beat] != labels[beat - 1];
+  }
+
+  /// The name of the part of the song at [position].
+  String sectionAt(double position) {
+    if (sections.isEmpty) return 'Whole song';
+    var name = sections.first.$2;
+    for (final (start, next) in sections) {
+      if (start > position + 1e-3) break;
+      name = next;
+    }
+    if (name == uncovered) return 'No chords';
+    return name.replaceFirst(RegExp(r'^block (?=\d+$)'), 'Part '); // a section without a name
+  }
+
+  /// Key and tempo of the recording.
+  String get about => '${analysis.key} \u{b7} ${analysis.tempo.toStringAsFixed(0)} BPM';
 
   /// Index of the beat containing [position], or -1 before the first beat.
   int beatAt(double position) => searchSortedRight(analysis.beats, position) - 1;
@@ -88,6 +135,8 @@ class LiveModel {
 
   void seekToBeat(int beat) => player.seek(analysis.beats[beat]);
 
+  void seekToBar(int bar) => seekToBeat(bar * beatsPerBar);
+
   void prevChord() {
     final position = player.position;
     var k = segmentAt(position);
@@ -100,7 +149,8 @@ class LiveModel {
     if (k < _starts.length) player.seek(_starts[k]);
   }
 
-  void toggleExtended() => _useChords(!extended);
+  /// Shows the second chord set (sounding pitch) or the first (as written).
+  void showExtended(bool value) => _useChords(value);
 
   void nudge(double delta) =>
       player.latencyOffset = ((player.latencyOffset + delta) * 1000).roundToDouble() / 1000;

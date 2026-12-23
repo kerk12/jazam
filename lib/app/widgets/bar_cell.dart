@@ -2,11 +2,9 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/live.dart' show BarPart;
 import '../theme.dart';
 import 'chord_text.dart';
-
-/// Beats in a row with the same chord, within one bar.
-typedef BarPart = ({String label, int beats});
 
 /// One bar: a block per chord. The current bar has a ring, and one tick per beat.
 class BarCell extends StatelessWidget {
@@ -26,7 +24,7 @@ class BarCell extends StatelessWidget {
   final List<BarPart> parts;
   final int beatsPerBar;
   final VoidCallback onTap;
-  final int? beat; // of this bar, from 0, when the song is here
+  final int? beat; // of this bar, from 0, when the song is here; -1 just before it starts
   final bool firstLabel; // false when the bar only carries on the chord before it
   final bool outlined;
   final double height;

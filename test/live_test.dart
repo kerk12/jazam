@@ -28,7 +28,7 @@ class FakeClock {
   );
   final clock = FakeClock();
   final tracker = SyncTracker(clock: clock.call);
-  final model = LiveModel(analysis, LivePlayer(tracker, analysis.duration), notes: ('capo 2', 'sounding pitch'));
+  final model = LiveModel(analysis, LivePlayer(tracker, analysis.duration), capo: 2);
   return (model, tracker, clock);
 }
 
@@ -51,10 +51,8 @@ void main() {
     final (model, tracker, _) = makeModel();
     tracker.observe(2.5, 0.0);
     expect(model.state.label, 'Em');
-    expect(model.subtitle, contains('capo 2'));
-    model.toggleExtended();
+    model.showExtended(true);
     expect(model.state.label, 'F#m');
-    expect(model.subtitle, contains('sounding pitch'));
     expect(model.labels[5], 'F#m');
   });
 
@@ -73,5 +71,35 @@ void main() {
     model.seekToBeat(12);
     expect(model.state.label, 'D/F#');
     expect(model.state.position, closeTo(6.0, 1e-9));
+  });
+
+  test('bars, split where the chord changes inside them', () {
+    final analysis = Analysis(
+      duration: 5.5,
+      tempo: 120,
+      key: 'C major',
+      beats: Float64List.fromList([for (var i = 0; i < 11; i++) i * 0.5]),
+      segments: [ChordSegment(0, 2, 'C'), ChordSegment(2, 3, 'F'), ChordSegment(3, 5.5, 'G')],
+      engine: 'sheet',
+    );
+    LiveModel model(int beatsPerBar) => LiveModel(analysis, LivePlayer(SyncTracker(), 5.5), beatsPerBar: beatsPerBar);
+    final four = model(4);
+    expect(four.bars, 3);
+    expect(four.barParts(0), [(label: 'C', beats: 4)]);
+    expect(four.barParts(1), [(label: 'F', beats: 2), (label: 'G', beats: 2)]);
+    expect(four.barParts(2), [(label: 'G', beats: 3)]); // the last bar is short
+    expect([for (var b = 0; b < 3; b++) four.startsNew(b)], [true, true, false]);
+    expect([four.barOf(-1), four.barOf(3), four.barOf(4)], [0, 0, 1]);
+    final three = model(3);
+    expect(three.bars, 4);
+    expect(three.barParts(1), [(label: 'C', beats: 1), (label: 'F', beats: 2)]);
+  });
+
+  test('the name of the section', () {
+    final (plain, _, _) = makeModel();
+    expect(plain.sectionAt(5), 'Whole song');
+    final model = LiveModel(plain.analysis, plain.player,
+        sections: const [(0, '(no chord)'), (4, 'Verse 1'), (8, 'block 3'), (12, 'Chorus')]);
+    expect([for (final t in [0.0, 3.9, 4.0, 9.0, 15.0]) model.sectionAt(t)], ['No chords', 'No chords', 'Verse 1', 'Part 3', 'Chorus']);
   });
 }

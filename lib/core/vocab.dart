@@ -180,16 +180,3 @@ String transposeLabel(String label, int semitones) {
   final bass = chord.bass != null ? '/${pitches[(chord.bass! + semitones) % 12]}' : '';
   return pitches[(chord.root + semitones) % 12] + chord.quality + bass;
 }
-
-enum ChordFamily { none, major, minor, colour }
-
-/// How a label is coloured: major family, minor family, or sus/dim/aug ("colour").
-/// The rule livechords.vocab.register() applies, which also reproduces chordomatic's own table.
-ChordFamily chordFamily(String label) {
-  final chord = parseChord(label);
-  if (chord == null) return ChordFamily.none;
-  final tones = chord.intervals;
-  final second = tones.length > 1 ? tones[1] : null;
-  if (second == 2 || second == 5 || !tones.contains(7)) return ChordFamily.colour;
-  return second == 3 ? ChordFamily.minor : ChordFamily.major;
-}

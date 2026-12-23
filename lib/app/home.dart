@@ -3,8 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/chord_provider.dart';
 import '../core/song_provider.dart';
-import 'live_view.dart';
 import 'screens/listening.dart';
+import 'screens/play_along.dart';
 import 'screens/preparing.dart';
 import 'screens/start.dart';
 import 'session.dart';
@@ -57,14 +57,11 @@ class _HomeState extends State<Home> {
           levels: session.roomLevels,
           onStop: session.stop,
         ),
-      Phase.live when live != null => SafeArea(
-          child: LiveView(
-            model: live,
-            title: session.title,
-            syncText: () => session.syncText,
-            onBack: session.stop,
-            log: session.log,
-          ),
+      Phase.live when live != null => PlayAlong(
+          model: live,
+          title: session.song?.title ?? '',
+          artist: session.song?.artist ?? '',
+          onBack: session.stop,
         ),
       _ => PreparingScreen(
           title: session.match?.title ?? '',

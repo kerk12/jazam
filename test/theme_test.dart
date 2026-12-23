@@ -7,6 +7,7 @@ import 'package:jazam/app/widgets/petal_wheel.dart';
 import 'package:jazam/app/widgets/rows.dart';
 import 'package:jazam/app/widgets/song_strip.dart';
 import 'package:jazam/core/chords.dart';
+import 'package:jazam/core/live.dart';
 import 'package:jazam/core/prepare_status.dart';
 import 'package:material_ui/material_ui.dart';
 

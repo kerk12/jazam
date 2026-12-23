@@ -61,15 +61,4 @@ void main() {
     expect(transposeLabel('Db', 0), 'Db'); // spelling kept when nothing moves
     expect(transposeLabel('C', -1), 'B');
   });
-
-  test('chord families', () {
-    expect(chordFamily('A7sus4'), ChordFamily.colour);
-    expect(chordFamily('Dm9/F'), ChordFamily.minor);
-    expect(chordFamily('Cadd9'), ChordFamily.major);
-    expect(chordFamily('F#m7b5'), ChordFamily.colour); // no perfect fifth: diminished family
-    expect(chordFamily('G6'), ChordFamily.major);
-    expect(chordFamily('E5'), ChordFamily.major);
-    expect(chordFamily('Am'), ChordFamily.minor);
-    expect(chordFamily('N'), ChordFamily.none);
-  });
 }

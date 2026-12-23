@@ -163,7 +163,8 @@ class Session extends ChangeNotifier {
         prepared.analysis,
         LivePlayer(tracker, prepared.analysis.duration),
         beatsPerBar: prepared.chords.alignment?.beatsPerBar ?? 4,
-        notes: prepared.chords.notes,
+        capo: prepared.sheet?.capo ?? 0,
+        sections: prepared.chords.alignment?.sections ?? const [],
       );
       _note('Chords on screen ${_seconds(total)} after pressing Listen');
       phase = Phase.live;

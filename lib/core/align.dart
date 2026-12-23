@@ -49,6 +49,7 @@ class Alignment {
     required this.jumps,
     required this.path,
     required this.scores,
+    required this.sections,
   });
 
   final Analysis analysis;
@@ -60,6 +61,7 @@ class Alignment {
   final int jumps;
   final List<int> path; // sheet token per interval, noState where no chord
   final List<double> scores; // Viterbi score of each transposition
+  final List<(double, String)> sections; // [sectionWalk]
 }
 
 /// Unit-norm pitch-class weights: triad weighted as in chordomatic, extensions and bass lighter.
@@ -409,6 +411,7 @@ Alignment align(Sheet sheet, Timeline timeline) {
     jumps: jumps,
     path: path,
     scores: scores,
+    sections: sectionWalk(sheet, timeline, path),
   );
 }
 
@@ -435,6 +438,9 @@ Float64List barAlignedBeats(Timeline timeline, List<int> path, int beatsPerBar) 
   return Float64List.sublistView(beats, phase);
 }
 
+/// What [sectionWalk] calls the stretches the sheet does not cover.
+const uncovered = '(no chord)';
+
 /// (start time, section name) each time the walk enters a section: the song's structure as found.
 List<(double, String)> sectionWalk(Sheet sheet, Timeline timeline, List<int> path) {
   final walk = <(double, String)>[];
@@ -442,7 +448,7 @@ List<(double, String)> sectionWalk(Sheet sheet, Timeline timeline, List<int> pat
   for (var t = 0; t < path.length; t++) {
     final state = path[t];
     if (state == noState) {
-      if (previous != (-1, -1)) walk.add((timeline.times[t], '(no chord)'));
+      if (previous != (-1, -1)) walk.add((timeline.times[t], uncovered));
       previous = (-1, -1);
       continue;
     }
