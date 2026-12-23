@@ -16,11 +16,12 @@ const _followAgain = Duration(seconds: 4); // after the user scrolled
 /// The whole song in bars, under the names of its sections. It follows the song, and the user
 /// can look around in it.
 class ChartScreen extends StatefulWidget {
-  const ChartScreen({super.key, required this.model, required this.title, required this.onBack});
+  const ChartScreen({super.key, required this.model, required this.title, required this.onBack, required this.onSettings});
 
   final LiveModel model;
   final String title;
   final VoidCallback onBack; // to Play along
+  final VoidCallback onSettings;
 
   @override
   State<ChartScreen> createState() => _ChartScreenState();
@@ -127,6 +128,13 @@ class _ChartScreenState extends State<ChartScreen> {
                   maxLines: 1, overflow: TextOverflow.ellipsis, style: archivo(13, line: 17, color: Shades.secondary)),
             ]),
           ),
+          PillButton(model.capo > 0 ? 'Capo ${model.capo}' : 'Chords',
+              kind: ButtonKind.outlined,
+              height: 44,
+              fontSize: 14,
+              padding: 16,
+              spoken: model.capo > 0 ? 'Capo ${model.capo}, chord settings' : 'Chord settings',
+              onPressed: widget.onSettings),
         ]),
       );
 

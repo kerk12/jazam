@@ -420,7 +420,9 @@ Alignment align(Sheet sheet, Timeline timeline) {
 /// The sheet view draws a bar line every beatsPerBar beats from the first beat, and the beat
 /// tracker does not know downbeats. Chords mostly change on the downbeat, so dropping the first
 /// few beats lines the bars up with the changes.
-Float64List barAlignedBeats(Timeline timeline, List<int> path, int beatsPerBar) {
+///
+/// [path] has what is played in each interval: anything that changes when the chord does.
+Float64List barAlignedBeats(Timeline timeline, List<Object> path, int beatsPerBar) {
   final beats = timeline.beats;
   final changes = [
     for (var i = 0; i + 1 < path.length; i++)

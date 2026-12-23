@@ -92,12 +92,13 @@ Future<(Sheet?, String?)> fetchSheet(ChordProvider provider, SheetRequest reques
 }
 
 class ChordChoice {
-  ChordChoice(this.analysis, this.notes, this.message, {this.alignment});
+  ChordChoice(this.analysis, this.notes, this.message, {this.alignment, this.beatsPerBar = 4});
 
   final Analysis analysis;
   final (String, String) notes; // names of its two chord sets, for the header
   final String message; // what was chosen and why, one line
   final Alignment? alignment; // set when the sheet was used
+  final int beatsPerBar;
 
   bool get fromSheet => alignment != null;
 }
@@ -105,8 +106,9 @@ class ChordChoice {
 String _signed(double value, int digits) => '${value >= 0 ? '+' : ''}${value.toStringAsFixed(digits)}';
 
 /// The sheet's chords when it fits the recording, else the chords decoded from the audio.
-/// [source] names where the sheet came from; [problem] says why there is none.
-ChordChoice chooseChords(Sheet? sheet, String? problem, Timeline timeline, {String source = 'the sheet'}) {
+/// [source] names where the sheet came from; [problem] says why there is none. Without
+/// [beatsPerBar] the sheet decides how long a bar is, or it is 4.
+ChordChoice chooseChords(Sheet? sheet, String? problem, Timeline timeline, {String source = 'the sheet', int? beatsPerBar}) {
   if (sheet != null) {
     final result = align(sheet, timeline);
     if (result.coverage >= minCoverage && result.fit >= minFit) {
@@ -116,21 +118,24 @@ ChordChoice chooseChords(Sheet? sheet, String? problem, Timeline timeline, {Stri
         written = '$source \u{b7} as written (sounds ${result.transpose} semitones higher)';
       }
       final about = [if (sheet.credit.isNotEmpty) sheet.credit, capo].join(', ');
+      final per = beatsPerBar ?? result.beatsPerBar;
       return ChordChoice(
-        result.analysis,
+        per == result.beatsPerBar ? result.analysis : result.analysis.withBeats(barAlignedBeats(timeline, result.path, per)),
         (written, '$source \u{b7} sounding pitch'),
         'Chords from $source ($about), placed on ${timeline.intervals} beats '
         '(fit ${_signed(result.fit, 3)}, ${result.jumps} jumps, transposed +${result.transpose})',
         alignment: result,
+        beatsPerBar: per,
       );
     }
     problem = 'the sheet does not fit this recording '
         '(covers ${(result.coverage * 100).toStringAsFixed(0)}%, fit ${_signed(result.fit, 3)})';
   }
   return ChordChoice(
-    timeline.fallbackAnalysis(),
+    timeline.fallbackAnalysis(beatsPerBar: beatsPerBar ?? 4),
     ('decoded from the audio', 'decoded from the audio'),
     'Using chords decoded from the audio${problem == null ? '' : ': $problem'}',
+    beatsPerBar: beatsPerBar ?? 4,
   );
 }
 
@@ -194,8 +199,8 @@ Recording Function() _analysisJob(String wavPath, Timeline? cached, bool wantInd
       onTimeline: news.send,
     );
 
-ChordChoice Function() _chordsJob(Sheet? sheet, String? problem, Timeline timeline, String source) =>
-    () => chooseChords(sheet, problem, timeline, source: source);
+ChordChoice Function() _chordsJob(Sheet? sheet, String? problem, Timeline timeline, String source, int? beatsPerBar) =>
+    () => chooseChords(sheet, problem, timeline, source: source, beatsPerBar: beatsPerBar);
 
 String Function() _hashJob(String path) => () => contentHash(File(path));
 
@@ -248,12 +253,28 @@ class PreparedSong {
   final Map<String, int> milliseconds;
 
   Analysis get analysis => chords.analysis;
+
+  PreparedSong _with(Sheet? sheet, ChordChoice chords) => PreparedSong(
+        track: track,
+        artist: artist,
+        title: title,
+        timeline: timeline,
+        index: index,
+        sheet: sheet,
+        chords: chords,
+        milliseconds: milliseconds,
+      );
 }
 
 class SongPipeline {
   /// The providers stay the caller's to close.
-  SongPipeline({required this.cacheDir, required this.decodeToWav, this.songProviders = const [], this.chordProvider})
-      : songs = SongStore(cacheDir) {
+  SongPipeline({
+    required this.cacheDir,
+    required this.decodeToWav,
+    this.songProviders = const [],
+    this.chordProvider,
+    this.beatsPerBar,
+  }) : songs = SongStore(cacheDir) {
     try {
       _workDir.deleteSync(recursive: true); // what a run that was killed left behind
     } catch (_) {}
@@ -262,7 +283,8 @@ class SongPipeline {
   final String cacheDir;
   final WavDecoder decodeToWav;
   final List<SongProvider> songProviders; // in order of preference
-  final ChordProvider? chordProvider; // null: always the chords decoded from the audio
+  ChordProvider? chordProvider; // null: always the chords decoded from the audio
+  int? Function(String recordingId)? beatsPerBar; // what the user set for a recording
   final SongStore songs;
 
   Directory get _workDir => Directory('$cacheDir/work');
@@ -316,6 +338,7 @@ class SongPipeline {
       onStage?.call(text);
     }
 
+    final chordProvider = this.chordProvider; // a change of source in the meantime is for later
     var status = PrepareStatus(sheetStep: chordProvider == null || !useSheet ? null : Progress.waiting, sheetFrom: chordProvider?.name);
     var over = false; // a sheet that comes in after the song failed is no news
     void progress(PrepareStatus next) {
@@ -439,11 +462,10 @@ class SongPipeline {
 
       final (sheet, problem, fresh) = await (sheetFuture ?? Future.value((null, null, false)));
       check();
-      if (sheet != null) await _saveSheet(sheet, track.id, overwrite: fresh);
+      if (sheet != null) await _saveSheet(chordProvider!, sheet, track.id, overwrite: fresh);
       stage('Placing the chords');
       clock.reset();
-      final chords = await Isolate.run(
-          _chordsJob(sheet, problem, recording.timeline, chordProvider?.name ?? 'the sheet'));
+      final chords = await _chords(chordProvider, sheet, problem, recording.timeline, track.id);
       lap('align');
       check();
       progress(status.copyWith(chords: Progress.done, segments: chords.analysis.chords()));
@@ -469,6 +491,24 @@ class SongPipeline {
         // Swept when the next pipeline is made.
       }
     }
+  }
+
+  Future<ChordChoice> _chords(ChordProvider? provider, Sheet? sheet, String? problem, Timeline timeline, String recordingId) =>
+      Isolate.run(_chordsJob(sheet, problem, timeline, provider?.name ?? 'the sheet', beatsPerBar?.call(recordingId)));
+
+  /// [song] with its chords from the present [chordProvider], or from its sheet at [sheetLink],
+  /// and with the present beats in a bar. Nothing is downloaded or analysed again.
+  Future<PreparedSong> place(PreparedSong song, {Uri? sheetLink}) async {
+    final provider = chordProvider, id = song.track.id;
+    Sheet? sheet;
+    String? problem;
+    if (provider != null) {
+      final request = SheetRequest(artist: song.artist, title: song.title, link: sheetLink);
+      final bool fresh;
+      (sheet, problem, fresh) = await _sheet(provider, id, request, useSheet: true, useCache: true);
+      if (sheet != null) await _saveSheet(provider, sheet, id, overwrite: fresh);
+    }
+    return song._with(sheet, await _chords(provider, sheet, problem, song.timeline, id));
   }
 
   // ---------------------------------------------------------------------- recordings
@@ -547,7 +587,7 @@ class SongPipeline {
 
   // -------------------------------------------------------------------------- sheets
 
-  File _sheetFile(String recordingId) => File('$cacheDir/sheets/${chordProvider!.id}/$recordingId.json');
+  File _sheetFile(ChordProvider provider, String recordingId) => File('$cacheDir/sheets/${provider.id}/$recordingId.json');
 
   /// (sheet, reason there is none, whether it was just looked up). Never throws.
   Future<(Sheet?, String?, bool)> _sheet(ChordProvider provider, String recordingId, SheetRequest request,
@@ -555,7 +595,7 @@ class SongPipeline {
     if (!useSheet) return (null, 'the sheet was switched off', false);
     if (useCache && request.link == null) {
       try {
-        final json = jsonDecode(await _sheetFile(recordingId).readAsString()) as Map<String, dynamic>;
+        final json = jsonDecode(await _sheetFile(provider, recordingId).readAsString()) as Map<String, dynamic>;
         final sheet = Sheet.fromJson(json);
         if (sheet.tokens.isNotEmpty) return (sheet, null, false);
       } catch (_) {
@@ -566,8 +606,8 @@ class SongPipeline {
     return (sheet, problem, sheet != null);
   }
 
-  Future<void> _saveSheet(Sheet sheet, String recordingId, {required bool overwrite}) async {
-    final target = _sheetFile(recordingId);
+  Future<void> _saveSheet(ChordProvider provider, Sheet sheet, String recordingId, {required bool overwrite}) async {
+    final target = _sheetFile(provider, recordingId);
     if (!overwrite && target.existsSync()) return;
     await target.parent.create(recursive: true);
     await target.writeAsString(jsonEncode(sheet.toJson()));

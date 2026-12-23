@@ -11,6 +11,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'align.dart' show barAlignedBeats;
 import 'chords.dart';
 import 'dsp/beat.dart';
 import 'dsp/cqt.dart';
@@ -49,11 +50,11 @@ class Timeline {
   List<ChordSegment> decodedSegments() => segmentsFromLabels(decoded, times);
 
   /// The decoded chords, for songs without a usable sheet.
-  Analysis fallbackAnalysis() => Analysis(
+  Analysis fallbackAnalysis({int beatsPerBar = 4}) => Analysis(
         duration: duration,
         tempo: tempo,
         key: key,
-        beats: beats,
+        beats: barAlignedBeats(this, decoded, beatsPerBar),
         segments: decodedSegments(),
         engine: 'librosa',
       );

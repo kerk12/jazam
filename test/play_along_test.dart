@@ -23,6 +23,7 @@ void main() {
         artist: 'Ben E. King',
         onBack: onBack ?? () {},
         onChart: () {},
+        onSounding: model.showExtended,
         fixing: fixing ?? ValueNotifier(false),
         strongMatch: () => strong,
       );

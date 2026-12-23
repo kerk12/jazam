@@ -92,13 +92,14 @@ class _Arrow extends CustomPainter {
   bool shouldRepaint(_Arrow old) => old.color != color;
 }
 
-/// Two choices side by side, one of them on.
+/// A few choices side by side, one of them on.
 class SegmentedSwitch extends StatelessWidget {
-  const SegmentedSwitch({super.key, required this.labels, required this.selected, required this.onSelected});
+  const SegmentedSwitch({super.key, required this.labels, required this.selected, required this.onSelected, this.fontSize = 14});
 
   final List<String> labels;
   final int selected;
   final ValueChanged<int> onSelected;
+  final double fontSize;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -115,7 +116,7 @@ class SegmentedSwitch extends StatelessWidget {
                   style: TextButton.styleFrom(
                     backgroundColor: i == selected ? Shades.text : Colors.transparent,
                     foregroundColor: i == selected ? Shades.background : Shades.text,
-                    textStyle: archivo(14, weight: 700),
+                    textStyle: archivo(fontSize, weight: 700),
                     minimumSize: const Size(0, 44),
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,

@@ -13,7 +13,7 @@ const sections = [
 
 void main() {
   Widget screen(LiveModel model, {VoidCallback? onBack}) =>
-      ChartScreen(model: model, title: 'Stand By Me', onBack: onBack ?? () {});
+      ChartScreen(model: model, title: 'Stand By Me', onBack: onBack ?? () {}, onSettings: () {});
 
   Future<void> settle(WidgetTester tester) async {
     await tester.pump(const Duration(milliseconds: 60));

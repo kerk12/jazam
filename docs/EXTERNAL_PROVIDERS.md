@@ -79,7 +79,7 @@ Both builds write `build/app/outputs/flutter-apk/app-release.apk` and have the s
 
 Modules are used in alphabetical order of their folder names, and a module's own lists in the order written.
 
-- **Chord providers:** the first one is used for every song. The others are built in but not asked, until the app has a setting to choose between them. When it finds nothing, fails, or its sheet does not fit the recording, the app works the chords out from the recording.
+- **Chord providers:** the user chooses one in Chord settings, or the recording itself. Until they do, the first one is used. When it finds nothing, fails, or its sheet does not fit the recording, the app works the chords out from the recording.
 - **Song providers:** they are searched in order until one finds the song, and one that fails does not stop the next. YouTube comes last. A link goes to the first provider that accepts it.
 
 For another order, or a build without YouTube, write an entry point of your own that calls `runJazam` from `package:jazam/main.dart`. Give it another name, such as `external/custom.dart`, and pass that to `-t`.

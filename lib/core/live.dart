@@ -69,6 +69,17 @@ class LiveModel {
     _starts = [for (final s in segments) s.start];
   }
 
+  /// The [count] chords that sound longest, in the order the song brings them.
+  List<String> mainChords({bool extended = false, int count = 4}) {
+    final lasting = <String, double>{};
+    for (final segment in analysis.chords(extended)) {
+      if (segment.label == noChord) continue;
+      lasting[segment.label] = (lasting[segment.label] ?? 0) + segment.end - segment.start;
+    }
+    final longest = (lasting.keys.toList()..sort((a, b) => lasting[b]!.compareTo(lasting[a]!))).take(count).toSet();
+    return lasting.keys.where(longest.contains).toList();
+  }
+
   bool get hasSecondSet => analysis.extendedSegments?.isNotEmpty ?? false;
 
   /// How many bars the song has; the last may be short.

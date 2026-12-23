@@ -209,6 +209,25 @@ void mainLoopTest({List<ChordProvider> chordProviders = const [], required bool 
     }
     expect(prepared.chords.fromSheet, expectSheet, reason: prepared.chords.message);
 
+    // Other settings change the chords under the song, not where it is.
+    Future<void> keepsPlace(Future<void> Function() change) async {
+      final player = session.live!.player;
+      final before = player.position, clock = Stopwatch()..start();
+      await change();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(session.live!.player, same(player));
+      expect(player.position - before, closeTo(clock.elapsedMilliseconds / 1000, 0.3));
+    }
+
+    await keepsPlace(() => session.useBeatsPerBar(3));
+    expect(session.live!.beatsPerBar, 3);
+    if (chordProviders.isNotEmpty) {
+      await keepsPlace(() => session.useSource(recordingSource));
+      expect(session.song!.chords.fromSheet, isFalse);
+      await keepsPlace(() => session.useSource(chordProviders.first.id));
+      expect(session.song!.chords.fromSheet, expectSheet);
+    }
+
     await session.stop();
     await tester.pumpWidget(const SizedBox());
     session.dispose();

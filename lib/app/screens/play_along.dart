@@ -37,12 +37,14 @@ class PlayAlong extends StatefulWidget {
     required this.onBack,
     required this.fixing,
     required this.onChart,
+    required this.onSounding,
     this.strongMatch,
   });
 
   final LiveModel model;
   final String title, artist;
   final VoidCallback onBack, onChart;
+  final ValueChanged<bool> onSounding; // show the chords as they sound, or as written
   final ValueNotifier<bool> fixing; // whether Fix the timing is open; the back gesture closes it
   final bool? Function()? strongMatch; // about the latest match, when there was one
 
@@ -322,7 +324,7 @@ class _PlayAlongState extends State<PlayAlong> {
           child: SegmentedSwitch(
             labels: [model.capo > 0 ? 'Capo ${model.capo}' : 'As written', 'Sounding'],
             selected: model.extended ? 1 : 0,
-            onSelected: (choice) => _act(() => model.showExtended(choice == 1)),
+            onSelected: (choice) => _act(() => widget.onSounding(choice == 1)),
           ),
         ),
       if (_lost || model.hasSecondSet) chart else Expanded(child: chart),

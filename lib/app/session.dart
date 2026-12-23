@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
@@ -10,6 +12,7 @@ import '../core/live.dart';
 import '../core/pipeline.dart';
 import '../core/prepare_status.dart';
 import '../core/room_pitches.dart';
+import '../core/settings.dart';
 import '../core/song_provider.dart';
 import '../core/tracker.dart';
 import 'decode.dart';
@@ -19,16 +22,33 @@ enum Phase { idle, listening, preparing, live }
 
 /// One run of the main loop: listen, identify, fetch and analyse, then follow the song.
 class Session extends ChangeNotifier {
-  /// Closes [songProviders] when it is disposed.
-  Session({Microphone? microphone, this.chordProviders = const [], this.songProviders = const [], this.chordSource})
-      : mic = microphone ?? Microphone();
+  /// Closes [songProviders] when it is disposed. [pipeline] is for tests.
+  Session({
+    Microphone? microphone,
+    this.chordProviders = const [],
+    this.songProviders = const [],
+    Settings? settings,
+    this._pipeline,
+  })  : mic = microphone ?? Microphone(),
+        settings = settings ?? Settings();
 
   final Microphone mic;
   final List<ChordProvider> chordProviders;
   final List<SongProvider> songProviders;
 
-  /// A chord provider's id, [recordingSource], or null for the default.
-  final String? chordSource;
+  Settings settings;
+  Future<void>? _opening;
+
+  /// Reads what earlier runs of the app saved. A song started before that waits for it.
+  Future<void> open() => _opening ??= () async {
+        try {
+          settings = Settings(File('${(await getApplicationSupportDirectory()).path}/settings.json'));
+          notifyListeners();
+        } catch (problem) {
+          debugPrint('[jazam] No saved settings: $problem');
+        }
+      }();
+
   Phase phase = Phase.idle;
   String status = '';
   String? error;
@@ -67,6 +87,18 @@ class Session extends ChangeNotifier {
   SyncLoop? loop;
 
   SongPipeline? _pipeline;
+
+  Future<SongPipeline> _openPipeline() async {
+    await _opening;
+    final pipeline = _pipeline ??= SongPipeline(
+      cacheDir: '${(await getApplicationCacheDirectory()).path}/jazam',
+      decodeToWav: decodeToWav,
+      songProviders: songProviders,
+    );
+    return pipeline
+      ..chordProvider = chordProvider
+      ..beatsPerBar = (recordingId) => settings.beatsPerBar[recordingId];
+  }
   int _run = 0; // a newer run, or stop(), makes the results of an older one void
 
   String get title => song?.track.title ?? (match == null ? '' : '${match!.artist} - ${match!.title}');
@@ -135,14 +167,8 @@ class Session extends ChangeNotifier {
           'at ${fmtTime(found.offset)} in the song)');
 
       phase = Phase.preparing;
-      final cache = await getApplicationCacheDirectory();
+      final pipeline = await _openPipeline();
       if (stale()) return;
-      final pipeline = _pipeline ??= SongPipeline(
-        cacheDir: '${cache.path}/jazam',
-        decodeToWav: decodeToWav,
-        songProviders: songProviders,
-        chordProvider: chordProviderFor(chordProviders, chordSource),
-      );
       final watch = Stopwatch()..start();
       final prepared = await pipeline.prepareMatch(found, onStage: _status, onNote: _note, cancelled: stale, onProgress: (status) {
         preparing = status;
@@ -163,18 +189,80 @@ class Session extends ChangeNotifier {
       loop.start();
       this.tracker = tracker;
       this.loop = loop;
-      live = LiveModel(
-        prepared.analysis,
-        LivePlayer(tracker, prepared.analysis.duration),
-        beatsPerBar: prepared.chords.alignment?.beatsPerBar ?? 4,
-        capo: prepared.sheet?.capo ?? 0,
-        sections: prepared.chords.alignment?.sections ?? const [],
-      );
+      live = _model(prepared, LivePlayer(tracker, prepared.analysis.duration));
       _note('Chords on screen ${_seconds(total)} after pressing Listen');
       phase = Phase.live;
       notifyListeners();
     } catch (problem) {
       if (!stale()) await _fail('$problem');
+    }
+  }
+
+  LiveModel _model(PreparedSong song, LivePlayer player) => LiveModel(
+        song.analysis,
+        player,
+        beatsPerBar: song.chords.beatsPerBar,
+        capo: song.chords.fromSheet ? song.sheet!.capo : 0,
+        sections: song.chords.alignment?.sections ?? const [],
+        extended: settings.sounding && (song.analysis.extendedSegments?.isNotEmpty ?? false),
+      );
+
+  // --------------------------------------------------- what the user chose, for the song being played too
+
+  /// Where chords come from: null for the recording itself.
+  ChordProvider? get chordProvider => chordProviderFor(chordProviders, settings.chordSource);
+
+  /// The chords of the song are being placed anew.
+  bool placing = false;
+  int _placed = 0;
+
+  /// [source] is a chord provider's id or [recordingSource].
+  Future<void> useSource(String source) {
+    settings
+      ..chordSource = source
+      ..save();
+    return _placeAgain();
+  }
+
+  Future<void> useBeatsPerBar(int beats) async {
+    final song = this.song;
+    if (song == null) return;
+    settings
+      ..beatsPerBar[song.track.id] = beats
+      ..save();
+    await _placeAgain();
+  }
+
+  void showSounding(bool sounding) {
+    settings
+      ..sounding = sounding
+      ..save();
+    if (live case final live? when live.hasSecondSet) live.showExtended(sounding);
+    notifyListeners();
+  }
+
+  /// Places the chords of the song being played by the present settings. The song goes on under
+  /// it: only the chords change, not the position.
+  Future<void> _placeAgain() async {
+    final song = this.song, run = _run, turn = ++_placed;
+    if (song == null || live == null) return notifyListeners();
+    bool stale() => run != _run || turn != _placed;
+    placing = true;
+    notifyListeners();
+    try {
+      final next = await (await _openPipeline()).place(song);
+      final live = this.live;
+      if (stale() || live == null) return;
+      this.song = next;
+      this.live = _model(next, live.player);
+      _note(next.chords.message);
+    } catch (problem) {
+      if (!stale()) _note('The chords stay as they are: $problem');
+    } finally {
+      if (turn == _placed) {
+        placing = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -212,6 +300,7 @@ class Session extends ChangeNotifier {
   @override
   void dispose() {
     _run++;
+    _placed++;
     loop?.stop();
     for (final provider in songProviders) {
       provider.close();

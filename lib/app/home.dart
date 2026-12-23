@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/chord_provider.dart';
 import '../core/song_provider.dart';
 import 'screens/chart.dart';
+import 'screens/chord_settings.dart';
 import 'screens/listening.dart';
 import 'screens/play_along.dart';
 import 'screens/preparing.dart';
@@ -34,6 +35,7 @@ class _HomeState extends State<Home> {
   void initState() {
     super.initState();
     session.addListener(_followPhase);
+    if (widget.session == null) session.open();
   }
 
   /// The screens opened from here belong to the phase they were opened in.
@@ -54,7 +56,18 @@ class _HomeState extends State<Home> {
   void _openChart() => _open((context) {
         final live = session.live;
         if (live == null) return const SizedBox(); // on its way out
-        return ChartScreen(model: live, title: session.song?.title ?? '', onBack: () => Navigator.of(context).pop());
+        return ChartScreen(
+          model: live,
+          title: session.song?.title ?? '',
+          onBack: () => Navigator.of(context).pop(),
+          onSettings: _openChordSettings,
+        );
+      });
+
+  void _openChordSettings() => _open((context) {
+        final live = session.live;
+        if (live == null) return const SizedBox();
+        return ChordSettings(session: session, live: live, onBack: () => Navigator.of(context).pop());
       });
 
   @override
@@ -108,6 +121,7 @@ class _HomeState extends State<Home> {
           strongMatch: () => session.strongMatch,
           onBack: _leave,
           onChart: _openChart,
+          onSounding: session.showSounding,
         ),
       _ => PreparingScreen(
           title: session.match?.title ?? '',

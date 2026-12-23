@@ -8,7 +8,7 @@ Three rules hold throughout:
 2. **The app is complete without a provider.** It then works the chords out from the recording. Every screen has to make sense in that build.
 3. **Recordings come through `SongProvider`.** The YouTube provider ships with the app for now. Only `lib/main.dart` names it, so it can move out later without touching the rest.
 
-Status: batches 1 to 8 are done. Next is batch 9.
+Status: batches 1 to 9 are done. Next is batch 10.
 
 ## Chord providers
 
@@ -402,15 +402,19 @@ Tests: lost and found again, a manual fix while lost, and the "Previous" label o
 
 Tests: labels and section splits, and follow and pause.
 
-### Batch 9: Chord settings
+### Batch 9: Chord settings (done)
+
+`lib/app/screens/chord_settings.dart`, with `Session.useSource`, `useBeatsPerBar` and `showSounding`.
 
 - `lib/core/settings.dart`: one JSON file, written the way `SongStore` writes its own, but in the app's support folder so that clearing the cache keeps it. It holds the chord source, written or sounding, diagrams and retention.
 - **Take them from:** "The recording itself", with "Worked out on this phone. Major and minor chords only.", and one option per provider with its name, description and notice. Without a provider the section is left out, as it would have one choice.
 - **Use a different sheet** opens batch 12's screen with the current recording filled in. It is hidden until then.
 - **Show them as:** "Shapes with capo 2" or "Sounding chords", each with a preview of the song's chords. With the recording as source, "Chords in this song" takes its place.
+- The capo switch on Play along and "Show them as" are the same saved setting.
+- A provider that has nothing for the song says so under its name, and the chords come from the recording.
 - **Diagrams:** Off, Guitar or Bass (hidden until batch 10).
 - **Beats in a bar:** 4 or 3. It starts from the alignment's own answer, is kept per song, and moves the bar lines with `barAlignedBeats`.
-- A change applies to the song being played. The pipeline places the chords again from the cached timeline and sheet, with no new download, and keeps the same `SyncTracker` so the position holds.
+- A change applies to the song being played. `SongPipeline.place` places the chords again from the timeline and the cached sheet, with no new download, and keeps the same `SyncTracker` so the position holds.
 
 Tests: settings survive a restart, a missing provider falls back, and a source change keeps the position.
 

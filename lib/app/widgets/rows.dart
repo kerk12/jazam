@@ -3,12 +3,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/prepare_status.dart';
 import '../theme.dart';
 
-/// One choice of a list: a ring, a title and a line about it.
+/// One choice of a list: a ring, a title and a line about it, and [below] for more.
 class RadioRow extends StatelessWidget {
-  const RadioRow({super.key, required this.title, this.detail, required this.selected, required this.onTap});
+  const RadioRow({super.key, required this.title, this.detail, this.below, required this.selected, required this.onTap});
 
   final String title;
   final String? detail;
+  final Widget? below;
   final bool selected;
   final VoidCallback onTap;
 
@@ -20,7 +21,7 @@ class RadioRow extends StatelessWidget {
           child: InkWell(
             onTap: onTap,
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
+              padding: const EdgeInsets.symmetric(vertical: 8),
               child: _MarkedRow(
                 mark: DecoratedBox(
                   decoration: BoxDecoration(
@@ -28,8 +29,10 @@ class RadioRow extends StatelessWidget {
                     border: Border.all(color: selected ? Shades.text : Shades.strongOutline, width: selected ? 8 : 2),
                   ),
                 ),
-                title: title,
-                detail: detail,
+                title: Text(title, style: archivo(18, line: 25, weight: 800)),
+                detail: detail == null ? null : Text(detail!, style: archivo(15, line: 21, color: Shades.secondary)),
+                below: below,
+                gap: 4,
               ),
             ),
           ),
@@ -56,35 +59,31 @@ class StepRow extends StatelessWidget {
           },
           child: _MarkedRow(
             mark: CustomPaint(painter: _MarkPainter(mark)),
-            title: title,
-            detail: detail,
-            dim: mark == Progress.waiting || mark == Progress.skipped,
+            title: Text(title,
+                style: archivo(17,
+                    line: 25,
+                    weight: 700,
+                    color: mark == Progress.waiting || mark == Progress.skipped ? Shades.secondary : Shades.text)),
+            detail: detail == null ? null : Text(detail!, style: archivo(14, line: 19, color: Shades.secondary, tabular: true)),
+            gap: 1,
           ),
         ),
       );
 }
 
 class _MarkedRow extends StatelessWidget {
-  const _MarkedRow({required this.mark, required this.title, this.detail, this.dim = false});
+  const _MarkedRow({required this.mark, required this.title, required this.detail, required this.gap, this.below});
 
-  final Widget mark;
-  final String title;
-  final String? detail;
-  final bool dim;
+  final Widget mark, title;
+  final Widget? detail, below;
+  final double gap;
 
   @override
   Widget build(BuildContext context) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SizedBox.square(dimension: 26, child: mark),
         const SizedBox(width: 14),
         Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, style: archivo(17, line: 25, weight: 700, color: dim ? Shades.secondary : Shades.text)),
-            if (detail case final detail?)
-              Padding(
-                padding: const EdgeInsets.only(top: 1),
-                child: Text(detail, style: archivo(14, line: 19, color: Shades.secondary, tabular: true)),
-              ),
-          ]),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: gap, children: [title, ?detail, ?below]),
         ),
       ]);
 }

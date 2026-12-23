@@ -54,6 +54,16 @@ class Analysis {
   final String engine;
   final List<ChordSegment>? extendedSegments; // the second chord set (sounding pitch)
 
+  Analysis withBeats(Float64List beats) => Analysis(
+        duration: duration,
+        tempo: tempo,
+        key: key,
+        beats: beats,
+        segments: segments,
+        engine: engine,
+        extendedSegments: extendedSegments,
+      );
+
   List<ChordSegment> chords([bool extended = false]) {
     final other = extendedSegments;
     return extended && other != null && other.isNotEmpty ? other : segments;

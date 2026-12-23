@@ -16,10 +16,13 @@ import 'package:jazam/core/tracker.dart';
 import 'package:jazam/main.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'fakes.dart' show NoMicrophone;
 import 'ui.dart';
 
 /// A session whose phase the test sets.
 class StubSession extends Session {
+  StubSession() : super(microphone: NoMicrophone());
+
   int stops = 0;
 
   void go(Phase to) {
