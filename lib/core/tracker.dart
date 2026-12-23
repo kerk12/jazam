@@ -24,7 +24,7 @@ class SyncTracker {
   final Clock _clock;
   (double, double)? _anchor; // (song position, clock time)
   (double, double)? _pending; // a far-off observation awaiting a second
-  double? _lastSeen;
+  double? _lastHeard; // clock time; only the song itself sets it, never the user
   String? source; // where the current anchor came from
   double lastError = 0.0; // prediction error of the latest agreeing observation, seconds
   int observations = 0;
@@ -37,27 +37,33 @@ class SyncTracker {
     return anchor.$1 + ((now ?? _clock()) - anchor.$2);
   }
 
-  bool get locked {
-    final seen = _lastSeen;
-    return seen != null && _clock() - seen <= lostAfter;
+  /// Seconds since the song was last heard where the display has it; null before the first time.
+  double? get sinceHeard {
+    final heard = _lastHeard;
+    return heard == null ? null : _clock() - heard;
   }
 
-  /// Declare the position outright (Shazam's offset, or the user re-syncing by hand).
-  void setAnchor(double position, {double? at, String source = 'manual'}) {
+  bool get locked => (sinceHeard ?? double.infinity) <= lostAfter;
+
+  /// Declare the position outright (Shazam's offset, or the user re-syncing by hand). Only when
+  /// the song was heard to be there, at [heardAt], does it count towards the lock.
+  void setAnchor(double position, {double? at, String source = 'manual', double? heardAt}) {
     final when = at ?? _clock();
     _anchor = (position, when);
     _pending = null;
-    _lastSeen = when;
+    if (heardAt != null) _lastHeard = heardAt;
     this.source = source;
   }
 
-  /// Take a measured (position, clock time). Returns what happened: locked, slewed, pending, jumped.
-  String observe(double position, double at) {
+  /// Take a measured (position, clock time). [heardAt] is the end of the audio it was measured on.
+  /// Returns what happened: locked, slewed, pending, jumped.
+  String observe(double position, double at, {double? heardAt}) {
     observations++;
+    final heard = heardAt ?? at;
     final anchor = _anchor;
     if (anchor == null) {
       _anchor = (position, at);
-      _lastSeen = at;
+      _lastHeard = heard;
       source = 'local';
       return 'locked';
     }
@@ -67,7 +73,7 @@ class SyncTracker {
     if (error.abs() <= slewWindow) {
       _anchor = (predicted + slewRate * error, at);
       _pending = null;
-      _lastSeen = at;
+      _lastHeard = heard;
       source = 'local';
       lastError = error;
       return 'slewed';
@@ -81,7 +87,7 @@ class SyncTracker {
       if (drift.abs() <= confirmWindow) {
         _anchor = (position, at);
         _pending = null;
-        _lastSeen = at;
+        _lastHeard = heard;
         source = 'local';
         lastError = error;
         jumps++;
@@ -125,6 +131,7 @@ class SyncLoop {
   final SyncTracker tracker;
   final double interval, window;
   Match? lastMatch;
+  Match? lastHeard; // the latest match the tracker agreed with
   String lastResult = '';
   int lastStepMicros = 0; // how long the latest match took
   Timer? _timer;
@@ -135,7 +142,8 @@ class SyncLoop {
     final match = index.locate(samples, capture.sampleRate, near: tracker.position(at));
     lastMatch = match;
     if (match != null && match.confident) {
-      lastResult = tracker.observe(match.offset, at);
+      lastResult = tracker.observe(match.offset, at, heardAt: at + samples.length / capture.sampleRate);
+      if (lastResult != 'pending') lastHeard = match;
     } else {
       tracker.miss();
       lastResult = 'no match';

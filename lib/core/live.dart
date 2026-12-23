@@ -137,16 +137,24 @@ class LiveModel {
 
   void seekToBar(int bar) => seekToBeat(bar * beatsPerBar);
 
-  void prevChord() {
+  /// The segment [prevChord] goes to: this one, or the one before when this one has only begun.
+  int get prevTarget {
     final position = player.position;
-    var k = segmentAt(position);
-    if (position - _starts[k] < prevChordGrace && k > 0) k--;
-    player.seek(_starts[k]);
+    final k = segmentAt(position);
+    return position - _starts[k] < prevChordGrace && k > 0 ? k - 1 : k;
   }
 
-  void nextChord() {
+  /// The segment [nextChord] goes to; null in the last one.
+  int? get nextTarget {
     final k = searchSortedRight(_starts, player.position + 0.05);
-    if (k < _starts.length) player.seek(_starts[k]);
+    return k < _starts.length ? k : null;
+  }
+
+  void prevChord() => player.seek(_starts[prevTarget]);
+
+  void nextChord() {
+    final k = nextTarget;
+    if (k != null) player.seek(_starts[k]);
   }
 
   /// Shows the second chord set (sounding pitch) or the first (as written).

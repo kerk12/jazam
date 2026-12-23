@@ -80,6 +80,9 @@ class Session extends ChangeNotifier {
         '${loop.lastMatch?.votes ?? 0} votes \u{b7} $took ms';
   }
 
+  /// Whether the latest match was a strong one; null before the first.
+  bool? get strongMatch => loop?.lastHeard?.strong;
+
   void _status(String text) {
     status = text;
     notifyListeners();
@@ -151,7 +154,8 @@ class Session extends ChangeNotifier {
           '${fmtTime(prepared.timeline.duration)}); stages in ms: ${prepared.milliseconds}');
       _note(prepared.chords.message);
 
-      final tracker = SyncTracker()..setAnchor(found.offset, at: found.at, source: 'shazam');
+      final tracker = SyncTracker()
+        ..setAnchor(found.offset, at: found.at, source: 'shazam', heardAt: found.at + found.window);
       final loop = SyncLoop(capture, prepared.index!, tracker);
       loop.prime();
       _note('First sync: ${loop.lastResult}, ${loop.lastMatch?.votes ?? 0} votes, '

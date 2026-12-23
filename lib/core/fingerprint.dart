@@ -50,6 +50,9 @@ class Match {
     return votes >= needed && votes >= ratio * math.max(runnerUp, 1);
   }
 
+  /// Well beyond what it takes to be believed.
+  bool get strong => confident && votes >= 2 * minVotes;
+
   @override
   String toString() => 'Match(${offset.toStringAsFixed(3)} s, $votes votes, runner-up $runnerUp, $hashes hashes${expected ? ', expected' : ''})';
 }

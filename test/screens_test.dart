@@ -8,9 +8,11 @@ import 'package:jazam/app/screens/start.dart';
 import 'package:jazam/app/session.dart';
 import 'package:jazam/core/chords.dart';
 import 'package:jazam/core/identify.dart';
+import 'package:jazam/core/live.dart';
 import 'package:jazam/core/prepare_status.dart';
 import 'package:jazam/core/sheet.dart';
 import 'package:jazam/core/timeline.dart';
+import 'package:jazam/core/tracker.dart';
 import 'package:jazam/main.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -156,6 +158,36 @@ void main() {
       await fitsSmallAndLarge(tester, () => screen(title: long));
       await fitsSmallAndLarge(tester, () => screen(title: 'Supercalifragilisticexpialidocious'));
     });
+  });
+
+  testWidgets('going back closes Fix the timing first', (tester) async {
+    final session = StubSession();
+    final tracker = SyncTracker()..setAnchor(10);
+    final analysis = Analysis(
+      duration: 180,
+      tempo: 120,
+      key: 'A major',
+      beats: Float64List.fromList([for (var i = 0; i < 360; i++) i * 0.5]),
+      segments: segments,
+      engine: 'sheet',
+    );
+    session.live = LiveModel(analysis, LivePlayer(tracker, 180));
+    await tester.pumpWidget(JazamApp(session: session));
+    session.go(Phase.live);
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('sync-state')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Fix the timing'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Fix the timing'), findsNothing);
+    expect(session.stops, 0);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(session.stops, 1);
+    expect(find.text('Listen'), findsOneWidget);
   });
 
   testWidgets('going back stops the run, and leaves the app only from the start', (tester) async {

@@ -90,11 +90,31 @@ void main() {
   test('shazam anchor then local takes over', () {
     final clock = FakeClock();
     final tracker = SyncTracker(clock: clock.call);
-    tracker.setAnchor(42.0, at: 95.0, source: 'shazam');
+    tracker.setAnchor(42.0, at: 95.0, source: 'shazam', heardAt: 98.0);
     expect(tracker.locked, isTrue);
     expect(tracker.position(), closeTo(47.0, 1e-9));
     expect(tracker.observe(47.1, 100.0), 'slewed');
     expect(tracker.source, 'local');
+  });
+
+  test('only the song itself counts as heard', () {
+    final clock = FakeClock();
+    final tracker = SyncTracker(clock: clock.call);
+    tracker.setAnchor(10.0); // by hand, before any match
+    expect(tracker.position(), 10.0);
+    expect((tracker.sinceHeard, tracker.locked), (null, false));
+    tracker.observe(10.1, 100.0, heardAt: 108.0); // a window of 8 s that began at 100
+    clock.now = 109.0;
+    expect(tracker.sinceHeard, closeTo(1.0, 1e-9));
+    clock.now = 108.0 + lostAfter;
+    expect(tracker.locked, isTrue);
+    clock.now += 1;
+    tracker.setAnchor(50.0);
+    expect(tracker.locked, isFalse);
+    expect(tracker.observe(90.0, clock.now), 'pending'); // somewhere else: not believed yet
+    expect(tracker.locked, isFalse);
+    expect(tracker.observe(50.1, clock.now), 'slewed');
+    expect(tracker.locked, isTrue);
   });
 
   test('live player interface', () {
@@ -161,5 +181,7 @@ void main() {
     // The 4 s window began at frame 1000, i.e. 0.95 s on the clock; the song was at 12 s then.
     expect(tracker.position(), closeTo(12.0 + (clock.now - 0.95), 1e-9));
     expect(loop.lastResult, 'locked');
+    expect(tracker.sinceHeard, closeTo(0.05, 1e-9)); // the end of the window, not its start
+    expect(loop.lastHeard!.strong, isTrue);
   });
 }

@@ -8,7 +8,7 @@ Three rules hold throughout:
 2. **The app is complete without a provider.** It then works the chords out from the recording. Every screen has to make sense in that build.
 3. **Recordings come through `SongProvider`.** The YouTube provider ships with the app for now. Only `lib/main.dart` names it, so it can move out later without touching the rest.
 
-Status: batches 1 to 6 are done. Next is batch 7.
+Status: batches 1 to 7 are done. Next is batch 8.
 
 ## Chord providers
 
@@ -370,13 +370,13 @@ Tests: step order with a sheet, without one, and with a failed lookup.
 
 Keep the `current-chord` and `next-chord` keys, which the tests use. Tests: panel heights by beats left, split bars, 3 beats in a bar, and tap to resync, in `test/play_along_test.dart`.
 
-### Batch 7: Staying in time
+### Batch 7: Staying in time (done)
 
 - **Lost the song** shows when `SyncTracker.locked` turns false, 15 seconds after the last match. The background goes dark, chords and bars turn to outlines, and the pill reads "Listening" with a `#F9C206` ring.
 - "Last heard 18 seconds ago. Still counting." sits under the header. "Set the timing by hand" takes the place of the switch.
 - The screen returns to normal by itself at the next match.
-- `SyncTracker` needs a "last heard" time that only real matches update. Today `setAnchor` also refreshes the lock, so a manual fix would count as hearing the song.
-- **Fix the timing** is a sheet over the top of the chords, opened from the pill:
+- `SyncTracker.sinceHeard` counts from the end of the audio of the last match that agreed, or of Shazam's clip. A manual fix moves the position but does not count as hearing the song, so the screen stays as it is until the next match.
+- **Fix the timing** (`fix_timing.dart`) slides over Play along, opened from the pill or that button. Going back closes it first.
 
 | Control | Uses |
 |---|---|
@@ -384,7 +384,7 @@ Keep the `current-chord` and `next-chord` keys, which the tests use. Tests: pane
 | Where the song is: − 1 s / + 1 s | `seek` |
 | Show chords later or sooner: − 25 ms / + 25 ms | `nudge` |
 
-- The label on "Previous" must match what `prevChord` does. Within a second of a chord's start it goes one further back, so read the target from the model.
+- The label on "Previous" must match what `prevChord` does. Within a second of a chord's start it goes one further back, so both read `LiveModel.prevTarget`.
 - The line under the title says when the song was last heard and how strong the match was, from `Match.confident` and its votes.
 
 Tests: lost and found again, a manual fix while lost, and the "Previous" label on both sides of the one-second limit.

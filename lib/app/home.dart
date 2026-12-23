@@ -26,8 +26,11 @@ class _HomeState extends State<Home> {
   late final Session session = widget.session ??
       Session(chordProviders: widget.chordProviders, songProviders: widget.songProviders);
 
+  final ValueNotifier<bool> _fixing = ValueNotifier(false); // Fix the timing is open
+
   @override
   void dispose() {
+    _fixing.dispose();
     if (widget.session == null) session.dispose();
     super.dispose();
   }
@@ -38,7 +41,12 @@ class _HomeState extends State<Home> {
         builder: (context, _) => PopScope(
           canPop: session.phase == Phase.idle,
           onPopInvokedWithResult: (popped, _) {
-            if (!popped) session.stop();
+            if (popped) return;
+            if (session.phase == Phase.live && _fixing.value) {
+              _fixing.value = false;
+            } else {
+              _leave();
+            }
           },
           child: AnnotatedRegion<SystemUiOverlayStyle>(
             value: barsOn(darkIcons: false),
@@ -46,6 +54,11 @@ class _HomeState extends State<Home> {
           ),
         ),
       );
+
+  void _leave() {
+    _fixing.value = false;
+    session.stop();
+  }
 
   Widget _screen() {
     final live = session.live;
@@ -61,7 +74,9 @@ class _HomeState extends State<Home> {
           model: live,
           title: session.song?.title ?? '',
           artist: session.song?.artist ?? '',
-          onBack: session.stop,
+          fixing: _fixing,
+          strongMatch: () => session.strongMatch,
+          onBack: _leave,
         ),
       _ => PreparingScreen(
           title: session.match?.title ?? '',
