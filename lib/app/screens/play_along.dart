@@ -6,9 +6,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/chords.dart';
 import '../../core/live.dart';
+import '../../core/shapes.dart';
 import '../theme.dart';
 import '../widgets/bar_grid.dart';
 import '../widgets/buttons.dart';
+import '../widgets/chord_diagram.dart';
 import '../widgets/chord_text.dart';
 import '../widgets/song_strip.dart';
 import 'fix_timing.dart';
@@ -16,12 +18,12 @@ import 'fix_timing.dart';
 const _designHeight = 540.0; // of the chord area; on a shorter one the panel below shrinks with it
 
 /// How high the panel with the next chord is: it grows as the change comes near.
-double nextPanelHeight(int beatsLeft) => switch (beatsLeft) {
-      1 => 262,
-      2 => 220,
-      3 => 182,
-      4 => 150,
-      _ => 122,
+double nextPanelHeight(int beatsLeft, {bool diagrams = false}) => switch (beatsLeft) {
+      1 => diagrams ? 250 : 262,
+      2 => diagrams ? 232 : 220,
+      3 => diagrams ? 214 : 182,
+      4 => diagrams ? 196 : 150,
+      _ => diagrams ? 176 : 122,
     };
 
 /// The chord to play now, as large as the screen allows, and the one after it.
@@ -38,6 +40,9 @@ class PlayAlong extends StatefulWidget {
     required this.fixing,
     required this.onChart,
     required this.onSounding,
+    this.instrument,
+    this.diagrams = false,
+    this.onDiagrams,
     this.strongMatch,
   });
 
@@ -45,6 +50,9 @@ class PlayAlong extends StatefulWidget {
   final String title, artist;
   final VoidCallback onBack, onChart;
   final ValueChanged<bool> onSounding; // show the chords as they sound, or as written
+  final Instrument? instrument; // of the chord diagrams; null when they are off in the settings
+  final bool diagrams; // whether they show at the moment
+  final ValueChanged<bool>? onDiagrams;
   final ValueNotifier<bool> fixing; // whether Fix the timing is open; the back gesture closes it
   final bool? Function()? strongMatch; // about the latest match, when there was one
 
@@ -61,6 +69,9 @@ class _PlayAlongState extends State<PlayAlong> {
 
   LiveModel get model => widget.model;
   bool get _lost => !model.player.playing;
+
+  /// The instrument to draw diagrams for, while they show.
+  Instrument? get _drawn => widget.diagrams ? widget.instrument : null;
 
   @override
   void initState() {
@@ -79,7 +90,7 @@ class _PlayAlongState extends State<PlayAlong> {
   @override
   void didUpdateWidget(PlayAlong old) {
     super.didUpdateWidget(old);
-    if (old.model == model) return;
+    // The same model can have changed too, such as which chords it shows.
     _state = model.state;
     _look = null;
   }
@@ -161,7 +172,7 @@ class _PlayAlongState extends State<PlayAlong> {
   // ------------------------------------------------------------------ now and next
 
   Widget _chords(BuildContext context, Size area, ChordInk now) {
-    final next = _state.nextLabel;
+    final next = _state.nextLabel, drawn = _drawn;
     final shrink = math.min(1.0, area.height / _designHeight);
     final top = MediaQuery.paddingOf(context).top + 8, lost = _lost;
     final letters = lost ? Shades.text : now.letters;
@@ -170,14 +181,16 @@ class _PlayAlongState extends State<PlayAlong> {
       child: ColoredBox(
         color: lost ? Shades.background : now.fill,
         child: TweenAnimationBuilder(
-          tween: Tween<double>(end: next == null ? 0 : nextPanelHeight(_state.beatsToNext) * shrink),
+          tween: Tween<double>(end: next == null ? 0 : nextPanelHeight(_state.beatsToNext, diagrams: drawn != null) * shrink),
           // The panel grows towards the change. On the change itself it starts over at once.
           duration: _changed ? Duration.zero : motionOf(context),
           curve: Curves.easeOut,
           builder: (context, panel, header) {
             final label = shownChord(_state.label);
-            final room = area.height - (top + 44 + 26 * shrink) - note - panel - 18;
-            final (size, width) = fitChord(label, wide: area.width - 38, high: math.max(30, room), outlined: lost);
+            final room = area.height - (top + 44 + 26 * shrink) - note - panel;
+            final tall = drawn != null && hasShape(label, drawn) ? math.max(0.0, math.min(200 * shrink, room - 6)) : 0.0;
+            final wide = area.width - (tall > 0 ? 48 + tall * diagramShape : 38);
+            final (size, width) = fitChord(label, wide: wide, high: math.max(30, room - 18), outlined: lost);
             return Stack(children: [
               Positioned(
                 left: 18,
@@ -192,6 +205,13 @@ class _PlayAlongState extends State<PlayAlong> {
                   ),
                 ),
               ),
+              if (tall > 0)
+                Positioned(
+                  right: 18,
+                  bottom: panel + 14 * shrink,
+                  child: ChordDiagram(label, drawn!,
+                      height: tall, ink: letters, paper: lost ? Shades.background : now.fill),
+                ),
               if (next != null) Positioned(left: 0, right: 0, bottom: 0, height: panel, child: _next(next, panel, shrink, area.width)),
               if (lost)
                 Positioned(
@@ -213,19 +233,27 @@ class _PlayAlongState extends State<PlayAlong> {
   Widget _next(String next, double panel, double shrink, double wide) {
     final ink = chordInk(next), label = shownChord(next), beats = _state.beatsToNext, lost = _lost;
     final top = 24 * shrink;
-    final (size, width) =
-        fitChord(label, wide: wide - 110, high: math.max(74 * shrink, panel - 48 * shrink), outlined: lost);
+    final letters = lost ? Shades.text : ink.letters, fill = lost ? Shades.background : ink.fill;
+    final drawn = _drawn;
+    final tall = drawn != null && hasShape(label, drawn) ? math.min(200 * shrink, panel - 34 * shrink) : 0.0;
+    final (size, width) = drawn == null
+        ? fitChord(label, wide: wide - 110, high: math.max(74 * shrink, panel - 48 * shrink), outlined: lost)
+        : fitChord(label, wide: wide - 48 - tall * diagramShape, high: panel - 97 * shrink, outlined: lost);
+    final count = Text('$beats',
+        style: archivo((drawn == null ? 72 : 50) * shrink,
+            line: (drawn == null ? 50.4 : 35) * shrink, weight: 800, width: 75, tabular: true));
+    final word = Text(beats == 1 ? 'beat' : 'beats', style: archivo(14, line: drawn == null ? 16 : 11, weight: 700));
     return Semantics(
       label: 'Next $label in $beats beat${beats == 1 ? '' : 's'}',
       excludeSemantics: true,
       child: DecoratedBox(
         key: const Key('next-panel'),
         decoration: BoxDecoration(
-          color: lost ? Shades.background : ink.fill,
+          color: fill,
           border: lost ? Border(top: BorderSide(color: ink.outline, width: 3)) : null,
         ),
         child: DefaultTextStyle.merge(
-          style: TextStyle(color: lost ? Shades.text : ink.letters),
+          style: TextStyle(color: letters),
           child: Stack(clipBehavior: Clip.none, children: [
             Positioned(
               left: 20,
@@ -233,16 +261,30 @@ class _PlayAlongState extends State<PlayAlong> {
               child: ChordText(label,
                   size: math.min(size, 250), width: width, outline: lost ? ink.outline : null, textKey: const Key('next-chord')),
             ),
-            Positioned(
-              right: 20,
-              top: top,
-              child: MediaQuery.withNoTextScaling(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.end, spacing: 10 * shrink, children: [
-                  Text('$beats', style: archivo(72 * shrink, line: 50.4 * shrink, weight: 800, width: 75, tabular: true)),
-                  Text(beats == 1 ? 'beat' : 'beats', style: archivo(14, line: 16, weight: 700)),
-                ]),
+            if (drawn == null)
+              Positioned(
+                right: 20,
+                top: top,
+                child: MediaQuery.withNoTextScaling(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end, spacing: 10 * shrink, children: [count, word]),
+                ),
+              )
+            else ...[
+              Positioned(
+                left: 20,
+                bottom: 20 * shrink,
+                child: MediaQuery.withNoTextScaling(
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.end, spacing: 8, children: [count, word]),
+                ),
               ),
-            ),
+              if (tall > 0)
+                Positioned(
+                  right: 18,
+                  top: 16 * shrink,
+                  child: ChordDiagram(label, drawn, height: tall, ink: letters, paper: fill),
+                ),
+            ],
           ]),
         ),
       ),
@@ -315,11 +357,14 @@ class _PlayAlongState extends State<PlayAlong> {
   }
 
   Widget _controls() {
+    final instrument = widget.instrument;
+    // A bass has no capo, so there is nothing to switch between.
+    final sets = model.hasSecondSet && instrument != Instrument.bass;
     final chart = PillButton('Chart', kind: ButtonKind.outlined, height: 50, fontSize: 14, padding: 18, onPressed: widget.onChart);
     return Row(spacing: 8, children: [
       if (_lost)
         Expanded(child: PillButton('Set the timing by hand', height: 50, fontSize: 15, onPressed: _fix))
-      else if (model.hasSecondSet)
+      else if (sets)
         Expanded(
           child: SegmentedSwitch(
             labels: [model.capo > 0 ? 'Capo ${model.capo}' : 'As written', 'Sounding'],
@@ -327,7 +372,9 @@ class _PlayAlongState extends State<PlayAlong> {
             onSelected: (choice) => _act(() => widget.onSounding(choice == 1)),
           ),
         ),
-      if (_lost || model.hasSecondSet) chart else Expanded(child: chart),
+      if (instrument != null)
+        DiagramButton(on: widget.diagrams, onPressed: () => widget.onDiagrams?.call(!widget.diagrams)),
+      if (_lost || sets) chart else Expanded(child: chart),
     ]);
   }
 }

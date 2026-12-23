@@ -5,6 +5,7 @@ import 'package:jazam/core/align.dart';
 import 'package:jazam/core/chord_provider.dart';
 import 'package:jazam/core/live.dart';
 import 'package:jazam/core/pipeline.dart';
+import 'package:jazam/core/shapes.dart';
 import 'package:jazam/core/sheet.dart';
 import 'package:jazam/core/timeline.dart';
 import 'package:jazam/core/tracker.dart';
@@ -40,6 +41,8 @@ class ChoiceSession extends Session {
   Future<void> useBeatsPerBar(int beats) async => chosen.add(beats);
   @override
   void showSounding(bool sounding) => chosen.add(sounding);
+  @override
+  void useDiagrams(Instrument? instrument) => chosen.add(instrument ?? 'off');
 }
 
 PreparedSong prepared(LiveModel model, {required bool fromSheet}) {
@@ -79,6 +82,17 @@ void main() {
       await tester.tap(find.text(text));
     }
     expect(session.chosen, [recordingSource, 'songbook', true, false, 3]);
+
+    session.chosen.clear();
+    for (final text in ['Bass', 'Guitar', 'Off']) {
+      await tester.tap(find.text(text));
+    }
+    expect(session.chosen, [Instrument.bass, Instrument.guitar, 'off']);
+    // A bass has no capo, so there is nothing to choose.
+    session.settings.diagrams = Instrument.bass;
+    await show(tester, ChordSettings(key: UniqueKey(), session: session, live: model, onBack: () {}));
+    expect(find.text('Show them as'), findsNothing);
+    expect(find.text('Chords in this song'), findsOneWidget);
   });
 
   testWidgets('with the recording as the source', (tester) async {

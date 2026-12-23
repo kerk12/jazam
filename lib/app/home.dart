@@ -122,6 +122,9 @@ class _HomeState extends State<Home> {
           onBack: _leave,
           onChart: _openChart,
           onSounding: session.showSounding,
+          instrument: session.settings.diagrams,
+          diagrams: session.settings.diagramsShown,
+          onDiagrams: session.showDiagrams,
         ),
       _ => PreparingScreen(
           title: session.match?.title ?? '',

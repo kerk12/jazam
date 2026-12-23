@@ -8,6 +8,7 @@ import 'package:jazam/core/chords.dart';
 import 'package:jazam/core/live.dart';
 import 'package:jazam/core/pipeline.dart';
 import 'package:jazam/core/settings.dart';
+import 'package:jazam/core/shapes.dart';
 import 'package:jazam/core/sheet.dart';
 import 'package:jazam/core/song_provider.dart';
 import 'package:jazam/core/tracker.dart';
@@ -30,16 +31,19 @@ void main() {
       first
         ..chordSource = 'b'
         ..sounding = true
+        ..diagrams = Instrument.bass
+        ..diagramsShown = false
         ..beatsPerBar['one-a1'] = 3
         ..save();
       final second = Settings(file);
       expect((second.chordSource, second.sounding), ('b', true));
+      expect((second.diagrams, second.diagramsShown), (Instrument.bass, false));
       expect(second.beatsPerBar, {'one-a1': 3});
     });
 
     test('that cannot be read give the defaults', () {
       final file = File('${dir.path}/settings.json');
-      for (final text in ['', '[]', '{"chordSource": 3, "sounding": "yes", "beatsPerBar": {"x": "y"}}']) {
+      for (final text in ['', '[]', '{"chordSource": 3, "sounding": "yes", "diagrams": "harp", "beatsPerBar": {"x": "y"}}']) {
         file.writeAsStringSync(text);
         final settings = Settings(file);
         expect((settings.chordSource, settings.sounding), (null, false));
@@ -95,6 +99,14 @@ void main() {
 
       session.showSounding(true);
       expect(placed.extended, isTrue);
+      // A bass has no capo; the choice for guitar comes back after it.
+      session
+        ..showSounding(false)
+        ..useDiagrams(Instrument.bass);
+      expect((placed.extended, session.settings.sounding), (true, false));
+      session.useDiagrams(Instrument.guitar);
+      expect(placed.extended, isFalse);
+      session.showSounding(true);
       await session.useSource(recordingSource);
       expect(session.live!.hasSecondSet, isFalse);
       await session.useSource(chords.id); // from the cache, and still as it sounds

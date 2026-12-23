@@ -13,6 +13,7 @@ import '../core/pipeline.dart';
 import '../core/prepare_status.dart';
 import '../core/room_pitches.dart';
 import '../core/settings.dart';
+import '../core/shapes.dart';
 import '../core/song_provider.dart';
 import '../core/tracker.dart';
 import 'decode.dart';
@@ -204,7 +205,7 @@ class Session extends ChangeNotifier {
         beatsPerBar: song.chords.beatsPerBar,
         capo: song.chords.fromSheet ? song.sheet!.capo : 0,
         sections: song.chords.alignment?.sections ?? const [],
-        extended: settings.sounding && (song.analysis.extendedSegments?.isNotEmpty ?? false),
+        extended: _sounding && (song.analysis.extendedSegments?.isNotEmpty ?? false),
       );
 
   // --------------------------------------------------- what the user chose, for the song being played too
@@ -233,11 +234,30 @@ class Session extends ChangeNotifier {
     await _placeAgain();
   }
 
+  /// A bass has no capo, so its chords are always the sounding ones.
+  bool get _sounding => settings.sounding || settings.diagrams == Instrument.bass;
+
   void showSounding(bool sounding) {
+    settings.sounding = sounding;
+    _showChanged();
+  }
+
+  /// Diagrams for [instrument], or none.
+  void useDiagrams(Instrument? instrument) {
     settings
-      ..sounding = sounding
-      ..save();
-    if (live case final live? when live.hasSecondSet) live.showExtended(sounding);
+      ..diagrams = instrument
+      ..diagramsShown = true;
+    _showChanged();
+  }
+
+  void showDiagrams(bool shown) {
+    settings.diagramsShown = shown;
+    _showChanged();
+  }
+
+  void _showChanged() {
+    settings.save();
+    if (live case final live? when live.hasSecondSet) live.showExtended(_sounding);
     notifyListeners();
   }
 

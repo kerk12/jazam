@@ -8,7 +8,7 @@ Three rules hold throughout:
 2. **The app is complete without a provider.** It then works the chords out from the recording. Every screen has to make sense in that build.
 3. **Recordings come through `SongProvider`.** The YouTube provider ships with the app for now. Only `lib/main.dart` names it, so it can move out later without touching the rest.
 
-Status: batches 1 to 9 are done. Next is batch 10.
+Status: batches 1 to 10 are done. Next is batch 11.
 
 ## Chord providers
 
@@ -412,23 +412,23 @@ Tests: labels and section splits, and follow and pause.
 - **Show them as:** "Shapes with capo 2" or "Sounding chords", each with a preview of the song's chords. With the recording as source, "Chords in this song" takes its place.
 - The capo switch on Play along and "Show them as" are the same saved setting.
 - A provider that has nothing for the song says so under its name, and the chords come from the recording.
-- **Diagrams:** Off, Guitar or Bass (hidden until batch 10).
+- **Diagrams:** Off, Guitar or Bass.
 - **Beats in a bar:** 4 or 3. It starts from the alignment's own answer, is kept per song, and moves the bar lines with `barAlignedBeats`.
 - A change applies to the song being played. `SongPipeline.place` places the chords again from the timeline and the cached sheet, with no new download, and keeps the same `SyncTracker` so the position holds.
 
 Tests: settings survive a restart, a missing provider falls back, and a source change keeps the position.
 
-### Batch 10: Chord diagrams
+### Batch 10: Chord diagrams (done)
 
-- `lib/core/shapes.dart`, plain Dart. The mockup has 13 guitar shapes and real songs need far more. Write open shapes for the common chords, and build the rest from movable barre shapes rooted on the E and A strings.
-- Cover major, minor, 7, maj7, m7, 6, 9, add9, sus2, sus4, 5, dim, m7b5 and aug, on all 12 roots. A slash chord uses its plain shape. An unknown chord shows its name and no diagram.
+- `lib/core/shapes.dart`, plain Dart. The mockup has 13 guitar shapes and real songs need far more. The open shapes are written out, and the rest are movable shapes with the root on the E, A or D string.
+- They cover major, minor, 7, maj7, m7, 6, m6, 9, add9, sus2, sus4, 7sus4, 5, dim, m7b5, dim7 and aug, on all 12 roots. A slash chord uses its plain shape. An unknown chord shows its name and no diagram.
 - Bass: root on the E string up to the fourth fret, else on the A string. Then the third, fifth and octave closest to the hand. Take the tones from `Chord.intervals`, so sus and diminished chords come out right.
 - Drawn with `CustomPainter` in a 114 x 134 box: 4 frets, nut, open and muted marks, barre, finger numbers (note names on bass), and the fret number when it starts higher up.
 - With diagrams on, the next panel heights are 176, 196, 214, 232 and 250. Diagrams are at most 200 high and the beat count moves to the lower left.
-- The button on Play along shows or hides them. With diagrams off in settings, the button is hidden.
+- The button on Play along shows or hides them. With diagrams off in settings, the button is hidden. Choosing an instrument shows the diagrams at once.
 - Bass always shows sounding chords, so it has no switch.
 
-Tests: every shape sounds the chord's root and third and no note outside it, and stays within four frets.
+Tests: every shape sounds all the chord's notes (the fifth may be missing from a chord with four or more) and no other, stays within four frets, and can be fingered.
 
 ### Batch 11: Music stand
 

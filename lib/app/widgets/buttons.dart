@@ -94,12 +94,13 @@ class _Arrow extends CustomPainter {
 
 /// A few choices side by side, one of them on.
 class SegmentedSwitch extends StatelessWidget {
-  const SegmentedSwitch({super.key, required this.labels, required this.selected, required this.onSelected, this.fontSize = 14});
+  const SegmentedSwitch({super.key, required this.labels, required this.selected, required this.onSelected, this.fontSize = 14, this.flex});
 
   final List<String> labels;
   final int selected;
   final ValueChanged<int> onSelected;
   final double fontSize;
+  final List<int>? flex; // how the width is shared; evenly without it
 
   @override
   Widget build(BuildContext context) => Container(
@@ -108,6 +109,7 @@ class SegmentedSwitch extends StatelessWidget {
         child: Row(children: [
           for (final (i, label) in labels.indexed)
             Expanded(
+              flex: flex?[i] ?? 1,
               child: Semantics(
                 selected: i == selected,
                 inMutuallyExclusiveGroup: true,

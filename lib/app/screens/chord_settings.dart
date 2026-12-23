@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/chord_provider.dart';
 import '../../core/live.dart';
+import '../../core/shapes.dart';
 import '../session.dart';
 import '../theme.dart';
 import '../widgets/buttons.dart';
@@ -21,7 +22,7 @@ class ChordSettings extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final providers = session.chordProviders, provider = session.chordProvider;
-    final fromSheet = session.song?.chords.fromSheet ?? false;
+    final fromSheet = session.song?.chords.fromSheet ?? false, diagrams = session.settings.diagrams;
     return FillOrScroll(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(8, 8, 20, 0),
@@ -51,19 +52,29 @@ class ChordSettings extends StatelessWidget {
               ),
           ],
           const SizedBox(height: 18),
-          if (fromSheet && live.hasSecondSet) ..._showAs() else ..._inThisSong(),
+          if (fromSheet && live.hasSecondSet && diagrams != Instrument.bass) ..._showAs() else ..._inThisSong(),
         ]),
       ),
       const Spacer(),
       Padding(
         padding: const EdgeInsets.fromLTRB(20, 24, 20, 30),
-        child: _setting('Beats in a bar', 148,
+        child: Column(spacing: 14, children: [
+          _setting('Diagrams', 216,
+            SegmentedSwitch(
+              labels: const ['Off', 'Guitar', 'Bass'],
+              flex: const [8, 11, 10],
+              fontSize: 15,
+              selected: diagrams == null ? 0 : diagrams.index + 1,
+              onSelected: (choice) => session.useDiagrams(choice == 0 ? null : Instrument.values[choice - 1]),
+            )),
+          _setting('Beats in a bar', 148,
             SegmentedSwitch(
               labels: const ['4', '3'],
               fontSize: 17,
               selected: switch (live.beatsPerBar) { 4 => 0, 3 => 1, _ => -1 },
               onSelected: (choice) => session.useBeatsPerBar(4 - choice),
             )),
+        ]),
       ),
     ]);
   }

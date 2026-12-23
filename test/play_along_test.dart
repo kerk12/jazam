@@ -2,7 +2,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:jazam/app/screens/fix_timing.dart';
 import 'package:jazam/app/screens/play_along.dart';
 import 'package:jazam/app/widgets/bar_cell.dart';
+import 'package:jazam/app/widgets/chord_diagram.dart';
 import 'package:jazam/core/live.dart';
+import 'package:jazam/core/shapes.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'ui.dart';
@@ -17,7 +19,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 40));
   }
 
-  PlayAlong screen(LiveModel model, {VoidCallback? onBack, ValueNotifier<bool>? fixing, bool? strong}) => PlayAlong(
+  PlayAlong screen(LiveModel model,
+          {VoidCallback? onBack, ValueNotifier<bool>? fixing, bool? strong, Instrument? instrument, bool diagrams = true, ValueChanged<bool>? onDiagrams}) =>
+      PlayAlong(
         model: model,
         title: 'Stand By Me',
         artist: 'Ben E. King',
@@ -26,6 +30,9 @@ void main() {
         onSounding: model.showExtended,
         fixing: fixing ?? ValueNotifier(false),
         strongMatch: () => strong,
+        instrument: instrument,
+        diagrams: diagrams,
+        onDiagrams: onDiagrams,
       );
 
   testWidgets('follows the song', (tester) async {
@@ -101,6 +108,45 @@ void main() {
     expect(chord(tester, 'current-chord'), 'C');
   });
 
+  testWidgets('diagrams for guitar and bass', (tester) async {
+    final (model, tracker, clock) = song();
+    double panel() => tester.getSize(find.byKey(const Key('next-panel'))).height;
+    final asked = <bool>[];
+    tracker.observe(19.1, 0);
+    await show(tester, screen(model, instrument: Instrument.guitar, onDiagrams: asked.add));
+    await settle(tester);
+    expect(find.byType(ChordDiagram), findsNWidgets(2));
+    expect(find.bySemanticsLabel('Em on guitar, frets from the low string: 0 2 2 0 0 0'), findsOneWidget);
+    expect(find.text('Sounding'), findsOneWidget);
+    expect(panel(), 176);
+    await looksLike('play_along_guitar');
+    await tester.tap(find.bySemanticsLabel('Chord diagrams'));
+    expect(asked, [false]);
+    clock.now = 2.5; // the last beat before the change
+    await settle(tester);
+    expect(panel(), 250);
+    await looksLike('play_along_guitar_last_beat');
+
+    // Hidden for now, but the button stays.
+    await show(tester, screen(model, instrument: Instrument.guitar, diagrams: false, onDiagrams: asked.add));
+    await settle(tester);
+    expect(find.byType(ChordDiagram), findsNothing);
+    await tester.tap(find.bySemanticsLabel('Chord diagrams'));
+    expect(asked, [false, true]);
+
+    model.showExtended(true); // as the session does for a bass
+    await show(tester, screen(model, instrument: Instrument.bass));
+    await settle(tester);
+    expect(find.text('Sounding'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp(r'^F#m on bass, root on E 2, minor third on E 5')), findsOneWidget);
+    await looksLike('play_along_bass');
+
+    clock.now = 17;
+    await settle(tester);
+    expect(find.byType(ChordDiagram), findsNWidgets(2));
+    await looksLike('lost_bass');
+  });
+
   testWidgets('three beats in a bar, without a sheet', (tester) async {
     final (model, tracker, _) = song(per: 3, capo: null);
     tracker.observe(12 * 0.5 + 0.05, 0); // the bar with C and D
@@ -126,8 +172,12 @@ void main() {
     tracker.observe(3.6, 0); // the last beat of G: the panel at its highest
     await fitsSmallAndLarge(tester, () => screen(model));
     await fitsSmallAndLarge(tester, () => screen(model, fixing: ValueNotifier(true)));
+    for (final instrument in Instrument.values) {
+      await fitsSmallAndLarge(tester, () => screen(model, instrument: instrument));
+    }
     clock.now = 20;
     await fitsSmallAndLarge(tester, () => screen(model));
+    await fitsSmallAndLarge(tester, () => screen(model, instrument: Instrument.guitar));
   });
 
   testWidgets('loses the song, counts on, and finds it again', (tester) async {
