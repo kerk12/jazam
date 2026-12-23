@@ -13,7 +13,9 @@ import '../widgets/song_strip.dart';
 typedef PrepareStep = ({Progress state, String title, String? detail});
 
 /// The steps in the order the screen lists them, in words.
-List<PrepareStep> prepareSteps(PrepareStatus status) {
+///
+/// [joining] is false when nothing was heard yet: the song starts once the chords are there.
+List<PrepareStep> prepareSteps(PrepareStatus status, {bool joining = true}) {
   final from = status.recordingFrom, share = status.downloaded, sheet = status.sheet, timeline = status.timeline;
   final sheetStep = status.sheetStep;
   // Until a lookup comes back empty, a sheet is what the chords will come from.
@@ -62,8 +64,8 @@ List<PrepareStep> prepareSteps(PrepareStatus status) {
     ),
     (
       state: status.chords == Progress.done ? Progress.running : Progress.waiting,
-      title: 'Join the song',
-      detail: 'You come in wherever it is by then',
+      title: joining ? 'Join the song' : 'Listen for the song',
+      detail: joining ? 'You come in wherever it is by then' : 'Play it near your phone',
     ),
   ];
 }
@@ -86,7 +88,7 @@ class PreparingScreen extends StatefulWidget {
 
   final String title, artist;
   final PrepareStatus status;
-  final double Function() position; // of the song in the room, seconds
+  final double? Function() position; // of the song in the room, seconds; null when it was not heard
   final VoidCallback onCancel;
   final int? foundAfter; // seconds it took to name the song
 
@@ -143,14 +145,14 @@ class _PreparingScreenState extends State<PreparingScreen> {
       Padding(
         padding: const EdgeInsets.fromLTRB(24, 10, 24, 26),
         child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          Text(songIsAt(position, duration), style: archivo(14, line: 18, tabular: true)),
+          Text(position == null ? '' : songIsAt(position, duration), style: archivo(14, line: 18, tabular: true)),
           if (duration != null) Text(fmtTime(duration), style: archivo(14, line: 18, tabular: true, color: Shades.secondary)),
         ]),
       ),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 24),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 13, children: [
-          for (final step in prepareSteps(status)) StepRow(mark: step.state, title: step.title, detail: step.detail),
+          for (final step in prepareSteps(status, joining: position != null)) StepRow(mark: step.state, title: step.title, detail: step.detail),
         ]),
       ),
       const Spacer(),

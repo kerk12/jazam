@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../theme.dart';
+import '../widgets/buttons.dart';
 import '../widgets/fill_or_scroll.dart';
 import '../widgets/petal_wheel.dart';
 
@@ -14,9 +15,10 @@ double wheelSize(BuildContext context) {
 
 /// The start: one thing to do.
 class StartScreen extends StatelessWidget {
-  const StartScreen({super.key, required this.onListen, this.error});
+  const StartScreen({super.key, required this.onListen, required this.onPick, this.links = true, this.error});
 
-  final VoidCallback onListen;
+  final VoidCallback onListen, onPick;
+  final bool links; // whether the app can use links to songs
   final String? error; // why the last run ended, until each failure has its own screen
 
   @override
@@ -69,6 +71,11 @@ class StartScreen extends StatelessWidget {
         ]),
       ),
       const Spacer(),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 30),
+        child: PillButton(links ? 'Start from a link or a file' : 'Start from a file',
+            kind: ButtonKind.outlined, onPressed: onPick),
+      ),
     ]);
   }
 }

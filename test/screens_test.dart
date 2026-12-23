@@ -59,15 +59,15 @@ final sheet = Sheet.fromSections([
 void main() {
   testWidgets('start', (tester) async {
     var taps = 0;
-    await show(tester, StartScreen(onListen: () => taps++));
+    await show(tester, StartScreen(onListen: () => taps++, onPick: () {}));
     await looksLike('start');
     await tester.tap(find.text('Listen'));
     expect(taps, 1);
     expect(find.byKey(const Key('error')), findsNothing);
     expect(find.bySemanticsLabel('Listen to the room'), findsOneWidget);
-    await show(tester, StartScreen(onListen: () {}, error: 'Shazam did not recognise what is playing.'));
+    await show(tester, StartScreen(onListen: () {}, onPick: () {}, error: 'Shazam did not recognise what is playing.'));
     expect(find.byKey(const Key('error')), findsOneWidget);
-    await fitsSmallAndLarge(tester, () => StartScreen(onListen: () {}, error: 'Shazam did not recognise what is playing.'));
+    await fitsSmallAndLarge(tester, () => StartScreen(onListen: () {}, onPick: () {}, error: 'Shazam did not recognise what is playing.'));
   });
 
   testWidgets('listening', (tester) async {
@@ -86,6 +86,11 @@ void main() {
     await tester.tap(find.text('Stop'));
     expect(stops, 1);
     await fitsSmallAndLarge(tester, screen);
+  });
+
+  testWidgets('without a song provider only files are offered', (tester) async {
+    await show(tester, StartScreen(onListen: () {}, onPick: () {}, links: false));
+    expect(find.text('Start from a file'), findsOneWidget);
   });
 
   group('getting the chords', () {
@@ -150,6 +155,17 @@ void main() {
       expect(find.text('Found after 8 seconds'), findsOneWidget);
       expect(find.text('3:00'), findsOneWidget);
       await looksLike('preparing');
+    });
+
+    testWidgets('of a recording the user chose, before the song is heard', (tester) async {
+      await show(
+          tester,
+          PreparingScreen(
+              title: 'Stand By Me', artist: 'Ben E. King', status: beats, position: () => null, onCancel: () {}));
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text('Listen for the song'), findsOneWidget);
+      expect(find.textContaining('The song is at'), findsNothing);
+      expect(find.textContaining('Found after'), findsNothing);
     });
 
     testWidgets('long titles shrink, and nothing overflows', (tester) async {

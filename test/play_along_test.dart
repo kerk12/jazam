@@ -21,7 +21,7 @@ void main() {
   }
 
   PlayAlong screen(LiveModel model,
-          {VoidCallback? onBack, ValueNotifier<bool>? fixing, bool? strong, Instrument? instrument, bool diagrams = true, ValueChanged<bool>? onDiagrams}) =>
+          {VoidCallback? onBack, ValueNotifier<bool>? fixing, bool? strong, Instrument? instrument, bool diagrams = true, ValueChanged<bool>? onDiagrams, bool hearing = true}) =>
       PlayAlong(
         model: model,
         title: 'Stand By Me',
@@ -33,6 +33,7 @@ void main() {
         strongMatch: () => strong,
         instrument: instrument,
         diagrams: diagrams,
+        hearing: hearing,
         onDiagrams: onDiagrams,
       );
 
@@ -240,6 +241,41 @@ void main() {
       await settle(tester);
       expect(tester.takeException(), isNull);
     });
+  });
+
+  testWidgets('before the song is heard nothing counts', (tester) async {
+    final (model, tracker, clock) = song();
+    await show(tester, screen(model));
+    clock.now = 30;
+    await settle(tester);
+    expect((chord(tester, 'current-chord'), chord(tester, 'next-chord')), ('G', 'Em'));
+    expect(find.text('Play the song.\nThe chords start when Jazam hears it.'), findsOneWidget);
+    expect(find.text('88 bars'), findsOneWidget);
+    expect(find.textContaining('beat'), findsNothing);
+    expect(find.text('0:00'), findsNothing);
+    await looksLike('not_heard');
+    await show(tester, screen(model), size: const Size(844, 390), padding: EdgeInsets.zero);
+    await settle(tester);
+    await looksLike('stand_not_heard');
+
+    await show(tester, screen(model, hearing: false));
+    await settle(tester);
+    expect(find.text('The microphone is off. Set the timing by hand.'), findsOneWidget);
+    expect(chord(tester, 'sync-state'), 'Mic off');
+    await tester.tap(find.text('Set the timing by hand'));
+    await settle(tester);
+    await tester.tap(find.bySemanticsLabel(RegExp('^First chord, G')));
+    await settle(tester);
+    expect(tracker.position(), 0);
+    clock.now = 34.1;
+    await settle(tester);
+    await tester.tap(find.text('Done'));
+    await settle(tester);
+    expect(chord(tester, 'current-chord'), 'Em');
+    expect(find.text('The microphone is off. Still counting.'), findsOneWidget);
+
+    await fitsSmallAndLarge(tester, () => screen(song().$1));
+    await fitsSmallAndLarge(tester, () => screen(song().$1, hearing: false, instrument: Instrument.guitar));
   });
 
   testWidgets('three beats in a bar, without a sheet', (tester) async {

@@ -21,7 +21,7 @@ abstract final class Shades {
 }
 
 /// The two status marks that are not chords.
-const inSyncColor = Color(0xFF6FE986), listeningColor = Color(0xFFF9C206);
+const inSyncColor = Color(0xFF6FE986), listeningColor = Color(0xFFF9C206), problemColor = Color(0xFFFE796B);
 
 // By pitch class, C first.
 const majorColors = [

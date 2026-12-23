@@ -228,6 +228,28 @@ void mainLoopTest({List<ChordProvider> chordProviders = const [], required bool 
       expect(session.song!.chords.fromSheet, expectSheet);
     }
 
+    // The same recording from its link: nothing is known about the position until it is heard.
+    session.start((artist: '', title: '', link: Uri.parse('https://youtu.be/$song'), file: null, sheetLink: null)).ignore();
+    watch.reset();
+    while (session.phase != Phase.live && session.error == null && watch.elapsed < const Duration(minutes: 4)) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(session.error, isNull);
+    expect(session.live!.state.known, isFalse);
+    debugPrint('[jazam-test] from a link: "${session.song!.artist}" / "${session.song!.title}"');
+    following.reset();
+    final linked = <double>[];
+    while (following.elapsedMilliseconds < 25000) {
+      await tester.pump(const Duration(milliseconds: 100));
+      if (!session.tracker!.locked) continue;
+      if (linked.isEmpty) debugPrint('[jazam-test] locked on after ${following.elapsedMilliseconds} ms');
+      linked.add((session.tracker!.position()! - startAt - mic.elapsed).abs());
+    }
+    linked.sort();
+    expect(linked, isNotEmpty, reason: 'never locked on');
+    debugPrint('[jazam-test] error from a link, p95: ${(1000 * linked[((linked.length - 1) * 0.95).round()]).round()} ms');
+    expect(linked[((linked.length - 1) * 0.95).round()], lessThan(0.1));
+
     await session.stop();
     await tester.pumpWidget(const SizedBox());
     session.dispose();

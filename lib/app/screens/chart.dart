@@ -59,7 +59,7 @@ class _ChartScreenState extends State<ChartScreen> {
   }
 
   void _tick() {
-    final state = model.state, bar = model.barOf(state.beat);
+    final state = model.state, bar = state.known ? model.barOf(state.beat) : -1;
     final look = (bar, state.segment, state.position.floor(), model.player.playing);
     if (look == _look) return;
     final moved = bar != _shown?.$3;
@@ -139,7 +139,8 @@ class _ChartScreenState extends State<ChartScreen> {
       );
 
   Widget _sections() {
-    final beat = model.state.beat, bar = model.barOf(beat), lost = !model.player.playing;
+    final state = model.state, beat = state.beat, lost = !model.player.playing;
+    final bar = state.known ? model.barOf(beat) : -1;
     final shown = (model, model.extended, bar, lost);
     if (shown == _shown) return _bars!;
     _shown = shown;
@@ -209,11 +210,13 @@ class _ChartScreenState extends State<ChartScreen> {
       );
     }
 
-    final where = 'bar ${model.barOf(state.beat) + 1}\n'
-        '${fmtTime(state.position.floorToDouble())} of ${fmtTime(model.analysis.duration)}';
+    final now = state.known
+        ? 'Now, bar ${model.barOf(state.beat) + 1}\n'
+            '${fmtTime(state.position.floorToDouble())} of ${fmtTime(model.analysis.duration)}'
+        : 'First chord\nNot heard yet';
     return Semantics(
       button: true,
-      label: 'Now ${shownChord(state.label)}${next == null ? '' : ', next ${shownChord(next)}'}. Back to play along',
+      label: '${state.known ? 'Now' : 'First'} ${shownChord(state.label)}${next == null ? '' : ', next ${shownChord(next)}'}. Back to play along',
       onTap: widget.onBack,
       excludeSemantics: true,
       child: GestureDetector(
@@ -223,7 +226,7 @@ class _ChartScreenState extends State<ChartScreen> {
         child: SizedBox(
           height: height,
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Expanded(flex: 17, child: chord(state.label, 56, 20, 88, 'Now, $where')),
+            Expanded(flex: 17, child: chord(state.label, 56, 20, 88, now)),
             if (next != null) Expanded(flex: 10, child: chord(next, 40, 16, 34, 'Next')),
           ]),
         ),

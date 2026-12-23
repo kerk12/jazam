@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:jazam/app/mic.dart';
+import 'package:jazam/core/capture.dart';
 import 'package:jazam/core/chord_provider.dart';
 import 'package:jazam/core/sheet.dart';
 import 'package:jazam/core/song_provider.dart';
@@ -59,7 +60,7 @@ class FakeSongs implements SongProvider {
 class FakeChords implements ChordProvider {
   FakeChords(this.answer, {this.id = 'fake-chords'});
 
-  final Future<Sheet?> Function(SheetRequest request) answer;
+  Future<Sheet?> Function(SheetRequest request) answer;
   final List<SheetRequest> requests = [];
 
   @override
@@ -93,4 +94,10 @@ class NoMicrophone implements Microphone {
   Future<void> dispose() async {}
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// A microphone in a silent room.
+class SilentMicrophone extends NoMicrophone {
+  @override
+  Future<MicCapture> start() async => MicCapture();
 }

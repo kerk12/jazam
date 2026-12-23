@@ -139,7 +139,7 @@ class FixTiming extends StatelessWidget {
       heading('Tap when this chord starts'),
       const SizedBox(height: 10),
       Row(spacing: 4, children: [
-        Expanded(child: _ChordButton('Previous', model.segments[model.prevTarget].label, () => onAct(model.prevChord))),
+        Expanded(child: _ChordButton(state.known ? 'Previous' : 'First', model.segments[model.prevTarget].label, () => onAct(model.prevChord))),
         Expanded(child: next == null ? const SizedBox() : _ChordButton('Next', model.segments[next].label, () => onAct(model.nextChord))),
       ]),
       const SizedBox(height: 22),

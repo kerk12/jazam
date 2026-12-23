@@ -29,6 +29,7 @@ class LiveState {
     required this.label,
     required this.nextLabel,
     required this.beatsToNext,
+    this.known = true,
   });
 
   final double position;
@@ -37,6 +38,7 @@ class LiveState {
   final String label;
   final String? nextLabel;
   final int beatsToNext;
+  final bool known; // false: this is how the song begins, not where it is
 }
 
 class LiveModel {
@@ -156,7 +158,22 @@ class LiveModel {
     return k < 0 ? 0 : k;
   }
 
+  /// The first chord of the song.
+  int get _opening => math.max(0, segments.indexWhere((segment) => segment.label != noChord));
+
   LiveState get state {
+    if (!player.known) {
+      final first = _opening;
+      return LiveState(
+        position: 0,
+        beat: -1,
+        segment: first,
+        label: segments[first].label,
+        nextLabel: segments.elementAtOrNull(first + 1)?.label,
+        beatsToNext: 0,
+        known: false,
+      );
+    }
     final position = player.position;
     final beat = beatAt(position), segment = segmentAt(position);
     final next = segment + 1 < segments.length ? segments[segment + 1] : null;
@@ -178,8 +195,9 @@ class LiveModel {
 
   void seekToBar(int bar) => seekToBeat(bar * beatsPerBar);
 
-  /// The segment [prevChord] goes to: this one, or the one before when this one has only begun.
+  /// The segment [prevChord] goes to: the first chord while the position is not known, else this one, or the one before when this one has only begun.
   int get prevTarget {
+    if (!player.known) return _opening;
     final position = player.position;
     final k = segmentAt(position);
     return position - _starts[k] < prevChordGrace && k > 0 ? k - 1 : k;
@@ -187,6 +205,7 @@ class LiveModel {
 
   /// The segment [nextChord] goes to; null in the last one.
   int? get nextTarget {
+    if (!player.known) return _opening + 1 < _starts.length ? _opening + 1 : null;
     final k = searchSortedRight(_starts, player.position + 0.05);
     return k < _starts.length ? k : null;
   }

@@ -6,6 +6,7 @@ import '../core/song_provider.dart';
 import 'screens/chart.dart';
 import 'screens/chord_settings.dart';
 import 'screens/listening.dart';
+import 'screens/pick_recording.dart';
 import 'screens/play_along.dart';
 import 'screens/preparing.dart';
 import 'screens/start.dart';
@@ -67,8 +68,39 @@ class _HomeState extends State<Home> {
   void _openChordSettings() => _open((context) {
         final live = session.live;
         if (live == null) return const SizedBox();
-        return ChordSettings(session: session, live: live, onBack: () => Navigator.of(context).pop());
+        return ChordSettings(
+          session: session,
+          live: live,
+          onBack: () => Navigator.of(context).pop(),
+          onOtherSheet: () => _openPick(
+            artist: session.song?.artist ?? '',
+            title: session.song?.title ?? '',
+            link: session.song?.track.source?.link,
+            current: true,
+          ),
+        );
       });
+
+  /// "Pick the recording", with the names of a song when there is one already. For the
+  /// [current] song a new sheet is enough.
+  void _openPick({String artist = '', String title = '', Uri? link, bool current = false}) => _open((context) => PickRecording(
+        songProviders: session.songProviders,
+        chordProviders: session.chordProviders,
+        pickFile: session.pickFile,
+        artist: artist,
+        title: title,
+        link: link,
+        current: current,
+        onBack: () => Navigator.of(context).pop(),
+        onPicked: (pick) {
+          if (current) {
+            Navigator.of(context).pop();
+            session.change(pick);
+          } else {
+            session.start(pick); // which closes this screen
+          }
+        },
+      ));
 
   @override
   void dispose() {
@@ -106,7 +138,12 @@ class _HomeState extends State<Home> {
   Widget _screen() {
     final live = session.live;
     return switch (session.phase) {
-      Phase.idle => StartScreen(onListen: session.listen, error: session.error),
+      Phase.idle => StartScreen(
+          onListen: session.listen,
+          onPick: _openPick,
+          links: session.songProviders.isNotEmpty,
+          error: session.error,
+        ),
       Phase.listening => ListeningScreen(
           progress: session.hearing,
           heard: () => session.heard,
@@ -118,6 +155,7 @@ class _HomeState extends State<Home> {
           title: session.song?.title ?? '',
           artist: session.song?.artist ?? '',
           fixing: _fixing,
+          hearing: session.microphoneOn,
           strongMatch: () => session.strongMatch,
           onBack: _leave,
           onChart: _openChart,
@@ -127,8 +165,8 @@ class _HomeState extends State<Home> {
           onDiagrams: session.showDiagrams,
         ),
       _ => PreparingScreen(
-          title: session.match?.title ?? '',
-          artist: session.match?.artist ?? '',
+          title: session.match?.title ?? session.preparing.title,
+          artist: session.match?.artist ?? session.preparing.artist,
           foundAfter: session.foundAfter,
           status: session.preparing,
           position: () => session.songPosition,

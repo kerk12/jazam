@@ -8,7 +8,7 @@ Three rules hold throughout:
 2. **The app is complete without a provider.** It then works the chords out from the recording. Every screen has to make sense in that build.
 3. **Recordings come through `SongProvider`.** The YouTube provider ships with the app for now. Only `lib/main.dart` names it, so it can move out later without touching the rest.
 
-Status: batches 1 to 11 are done. Next is batch 12.
+Status: batches 1 to 12 are done. Next is batch 13.
 
 ## Chord providers
 
@@ -319,7 +319,7 @@ Tests: the fill for all 24 triads, `A7sus4`, `F#m7`, `G/B`, `Bdim` and `N`. Gold
 ### Batch 4: Start and Listening (done)
 
 - `lib/app/home.dart` shows one of `lib/app/screens/`, picked by `Session.phase`. The system back gesture does what the on-screen button does.
-- **Start:** wordmark, Storage button (hidden until batch 14), a 382 px petal wheel with natural notes named, and a 128 px "Listen" disc. Below: "Play a song near your phone. Get its chords, in time with the music." and "Start from a link or a file" (hidden until batch 12).
+- **Start:** wordmark, Storage button (hidden until batch 14), a 382 px petal wheel with natural notes named, and a 128 px "Listen" disc. Below: "Play a song near your phone. Get its chords, in time with the music." and "Start from a link or a file".
 - **Listening:** a seconds count in the wheel, a status line, three bars for the tries (5, 3 and 4 parts wide) and Stop. Copy: "Only a fingerprint of the sound is sent to name the song. The audio stays on your phone."
 - `identify()` reports `IdentifyProgress`: what it is doing and on which attempt. `listeningStatus` writes the words. The seconds come from the audio in `MicCapture`, so they go on during a lookup.
 - The petals follow the room: `lib/core/room_pitches.dart` gives 12 pitch-class levels from the newest half second, 8 times a second. Outer radius runs from 70 to 172.
@@ -408,7 +408,7 @@ Tests: labels and section splits, and follow and pause.
 
 - `lib/core/settings.dart`: one JSON file, written the way `SongStore` writes its own, but in the app's support folder so that clearing the cache keeps it. It holds the chord source, written or sounding, diagrams and retention.
 - **Take them from:** "The recording itself", with "Worked out on this phone. Major and minor chords only.", and one option per provider with its name, description and notice. Without a provider the section is left out, as it would have one choice.
-- **Use a different sheet** opens batch 12's screen with the current recording filled in. It is hidden until then.
+- **Use a different sheet** opens "Pick the recording" with the current one filled in.
 - **Show them as:** "Shapes with capo 2" or "Sounding chords", each with a preview of the song's chords. With the recording as source, "Chords in this song" takes its place.
 - The capo switch on Play along and "Show them as" are the same saved setting.
 - A provider that has nothing for the song says so under its name, and the chords come from the recording.
@@ -440,11 +440,17 @@ Tests: every shape sounds all the chord's notes (the fifth may be missing from a
 
 Tests: both sizes at each beat count, and a turn of the phone in the middle of a song.
 
-### Batch 12: Link or file
+### Batch 12: Link or file (done)
+
+`lib/app/screens/pick_recording.dart`, `Session.start` for a new song and `Session.change` for the one being played.
 
 - "Pick the recording": a link field labelled as in Song providers above, or "Choose an audio file instead", then Artist and Song. "Chord sheet link" is optional and shows only with a provider. "Get the chords" starts.
 - Checks: `accepts` of the song providers for the song link, and of the chord provider for the sheet link. Empty names are filled from `SongSource.title` by `splitTitle`.
-- `Session` gains a start that skips Shazam. There is no offset, so Play along opens in the listening state and locks on at the first fingerprint match. The first chord must not count from 0:00 as if it were known.
+- `Session` gains a start that skips Shazam. There is no offset, so `LiveState.known` is false until the first fingerprint match, or until the user sets the timing by hand. Until then Play along shows the first chord hollow, counts nothing, and says "Play the song. The chords start when Jazam hears it."
+- It works without the microphone too. Play along then says "The microphone is off. Set the timing by hand."
+- An artist and song without a link or a file are searched for.
+- "Use a different sheet" in Chord settings opens the same screen for the current song. With the same recording only the sheet changes (`SongPipeline.placeSheet`), and one that cannot be read or does not fit leaves the chords as they are.
+- A chord sheet link also chooses its provider as the source of chords.
 - The file picker needs a new package (`file_selector`, from the Flutter team). A picked file is analysed from a copy in the cache, under its `file-` recording id.
 
 Tests: every combination of fields, a bad link, and a lock without a first anchor.

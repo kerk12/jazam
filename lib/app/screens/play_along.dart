@@ -53,6 +53,7 @@ class PlayAlong extends StatefulWidget {
     this.diagrams = false,
     this.onDiagrams,
     this.strongMatch,
+    this.hearing = true,
   });
 
   final LiveModel model;
@@ -63,6 +64,7 @@ class PlayAlong extends StatefulWidget {
   final bool diagrams; // whether they show at the moment
   final ValueChanged<bool>? onDiagrams;
   final ValueNotifier<bool> fixing; // whether Fix the timing is open; the back gesture closes it
+  final bool hearing; // false when the microphone cannot be used
   final bool? Function()? strongMatch; // about the latest match, when there was one
 
   @override
@@ -122,7 +124,7 @@ class _PlayAlongState extends State<PlayAlong> {
     // The "last heard" line and the targets of Previous only show when it is needed.
     final seconds = playing && !widget.fixing.value ? null : model.player.tracker.sinceHeard?.floor();
     final previous = widget.fixing.value ? model.prevTarget : null;
-    final look = (state.beat, state.segment, state.position.floor(), playing, seconds, previous);
+    final look = (state.known, state.beat, state.segment, state.position.floor(), playing, seconds, previous);
     if (look == _look) return;
     setState(() {
       _look = look;
@@ -156,6 +158,16 @@ class _PlayAlongState extends State<PlayAlong> {
   }
 
   void _fix() => widget.fixing.value = true;
+
+  /// What to say while the song is not heard.
+  String get _news {
+    if (!_state.known) {
+      return widget.hearing
+          ? 'Play the song.\nThe chords start when Jazam hears it.'
+          : 'The microphone is off. Set the timing by hand.';
+    }
+    return '${widget.hearing ? lastHeardText(model.player.tracker.sinceHeard) : 'The microphone is off'}. Still counting.';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -206,12 +218,13 @@ class _PlayAlongState extends State<PlayAlong> {
     final shrink = math.min(1.0, area.height / _designHeight);
     final top = MediaQuery.paddingOf(context).top + 8, lost = _lost;
     final letters = lost ? Shades.text : now.letters;
-    final note = lost ? 12 + MediaQuery.textScalerOf(context).scale(18) : 0.0; // the "last heard" line
+    final newsLines = _state.known ? 1 : 2;
+    final note = lost ? 12 + newsLines * MediaQuery.textScalerOf(context).scale(18) : 0.0;
     return ClipRect(
       child: ColoredBox(
         color: lost ? Shades.background : now.fill,
         child: TweenAnimationBuilder(
-          tween: Tween<double>(end: next == null ? 0 : nextPanelHeight(_state.beatsToNext, diagrams: drawn != null) * shrink),
+          tween: Tween<double>(end: next == null ? 0 : nextPanelHeight(_state.known ? _state.beatsToNext : 99, diagrams: drawn != null) * shrink),
           // The panel grows towards the change. On the change itself it starts over at once.
           duration: _changed ? Duration.zero : motionOf(context),
           curve: Curves.easeOut,
@@ -248,8 +261,8 @@ class _PlayAlongState extends State<PlayAlong> {
                   left: 20,
                   right: 20,
                   top: top + 44 + 10,
-                  child: Text('${lastHeardText(model.player.tracker.sinceHeard)}. Still counting.',
-                      maxLines: 1, overflow: TextOverflow.ellipsis, style: archivo(15, line: 20, weight: 600)),
+                  child: Text(_news,
+                      maxLines: newsLines, overflow: TextOverflow.ellipsis, style: archivo(15, line: 20, weight: 600)),
                 ),
               header!,
             ]);
@@ -269,12 +282,13 @@ class _PlayAlongState extends State<PlayAlong> {
     final (size, width) = drawn == null
         ? fitChord(label, wide: wide - 110, high: math.max(74 * shrink, panel - 48 * shrink), outlined: lost)
         : fitChord(label, wide: wide - 48 - tall * diagramShape, high: panel - 97 * shrink, outlined: lost);
-    final count = Text('$beats',
+    final counted = _state.known;
+    final count = Text(counted ? '$beats' : '',
         style: archivo((drawn == null ? 72 : 50) * shrink,
             line: (drawn == null ? 50.4 : 35) * shrink, weight: 800, width: 75, tabular: true));
-    final word = Text(beats == 1 ? 'beat' : 'beats', style: archivo(14, line: drawn == null ? 16 : 11, weight: 700));
+    final word = Text(!counted ? 'Next' : (beats == 1 ? 'beat' : 'beats'), style: archivo(14, line: drawn == null ? 16 : 11, weight: 700));
     return Semantics(
-      label: 'Next $label in $beats beat${beats == 1 ? '' : 's'}',
+      label: _state.known ? 'Next $label in $beats beat${beats == 1 ? '' : 's'}' : 'Next $label',
       excludeSemantics: true,
       child: DecoratedBox(
         key: const Key('next-panel'),
@@ -335,7 +349,7 @@ class _PlayAlongState extends State<PlayAlong> {
                   maxLines: 1, overflow: TextOverflow.ellipsis, style: archivo(13, line: 17, weight: 500)),
             ]),
           ),
-          _SyncPill(inSync: !_lost, onTap: _fix),
+          _SyncPill(inSync: !_lost, hearing: widget.hearing, onTap: _fix),
         ]),
       );
 
@@ -354,7 +368,7 @@ class _PlayAlongState extends State<PlayAlong> {
           final top = math.max(12.0, edges.top + 4);
           final panelWidth = next == null
               ? 0.0
-              : nextPanelWidth(_state.beatsToNext, diagrams: drawn != null) * math.min(1, screen.width / 844) + right - 44;
+              : nextPanelWidth(_state.known ? _state.beatsToNext : 99, diagrams: drawn != null) * math.min(1, screen.width / 844) + right - 44;
           return ClipRect(
             child: ColoredBox(
               color: lost ? Shades.background : now.fill,
@@ -416,7 +430,7 @@ class _PlayAlongState extends State<PlayAlong> {
                       outlined: false,
                       onPressed: () => widget.onDiagrams?.call(!widget.diagrams),
                     ),
-                  _SyncPill(inSync: !lost, onTap: _fix),
+                  _SyncPill(inSync: !lost, hearing: widget.hearing, onTap: _fix),
                 ]),
               ),
             ),
@@ -432,7 +446,7 @@ class _PlayAlongState extends State<PlayAlong> {
           perRow: 8,
           height: 46,
           fontSize: 23,
-          bar: bar,
+          bar: _state.known ? bar : -1,
           beat: _state.beat,
           outlined: lost,
           onBar: (bar) => _act(() => model.seekToBar(bar)),
@@ -454,7 +468,7 @@ class _PlayAlongState extends State<PlayAlong> {
           Flexible(
             flex: 2,
             child: _lost
-                ? Text('${lastHeardText(model.player.tracker.sinceHeard)}. Still counting.',
+                ? Text(_news.replaceAll('\n', ' '),
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: archivo(14, line: 22, weight: 600))
                 : Text([if (widget.artist.isNotEmpty) widget.artist, model.about].join(' \u{b7} '),
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: archivo(14, line: 22, weight: 500)),
@@ -476,7 +490,7 @@ class _PlayAlongState extends State<PlayAlong> {
         outlined: lost);
     final digits = (drawn == null ? 72 : 56) * shrink;
     return Semantics(
-      label: 'Next $label in $beats beat${beats == 1 ? '' : 's'}',
+      label: _state.known ? 'Next $label in $beats beat${beats == 1 ? '' : 's'}' : 'Next $label',
       excludeSemantics: true,
       child: DecoratedBox(
         key: const Key('next-panel'),
@@ -498,8 +512,8 @@ class _PlayAlongState extends State<PlayAlong> {
               bottom: 24 * shrink,
               child: MediaQuery.withNoTextScaling(
                 child: Row(crossAxisAlignment: CrossAxisAlignment.end, spacing: 10, children: [
-                  Text('$beats', style: archivo(digits, line: 0.7 * digits, weight: 800, width: 75, tabular: true)),
-                  Text(beats == 1 ? 'beat' : 'beats', style: archivo(16, line: 14, weight: 700)),
+                  if (_state.known) Text('$beats', style: archivo(digits, line: 0.7 * digits, weight: 800, width: 75, tabular: true)),
+                  Text(!_state.known ? 'Next' : (beats == 1 ? 'beat' : 'beats'), style: archivo(16, line: 14, weight: 700)),
                 ]),
               ),
             ),
@@ -529,14 +543,14 @@ class _PlayAlongState extends State<PlayAlong> {
             child: Text(model.sectionAt(_state.position),
                 maxLines: 1, overflow: TextOverflow.ellipsis, style: archivo(14, line: 18, weight: 800)),
           ),
-          Text('Bar ${bar + 1} of ${model.bars}', style: secondary),
+          Text(_state.known ? 'Bar ${bar + 1} of ${model.bars}' : '${model.bars} bars', style: secondary),
         ]),
         const SizedBox(height: 8),
         BarGrid(
           model: model,
           first: bar ~/ 4 * 4,
           count: 8,
-          bar: bar,
+          bar: _state.known ? bar : -1,
           beat: _state.beat,
           outlined: _lost,
           onBar: (bar) => _act(() => model.seekToBar(bar)),
@@ -547,13 +561,13 @@ class _PlayAlongState extends State<PlayAlong> {
             segments: model.segments,
             duration: model.analysis.duration,
             height: 22,
-            position: _state.position,
+            position: _state.known ? _state.position : null,
             overhang: 4,
           ),
         ),
         const SizedBox(height: 6),
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          Text(fmtTime(_state.position.floorToDouble()), style: small),
+          Text(_state.known ? fmtTime(_state.position.floorToDouble()) : '', style: small),
           Text(fmtTime(model.analysis.duration), style: small),
         ]),
         const SizedBox(height: 10),
@@ -587,8 +601,8 @@ class _PlayAlongState extends State<PlayAlong> {
 
 /// Whether the app hears the song at the moment. Leads to Fix the timing.
 class _SyncPill extends StatelessWidget {
-  const _SyncPill({required this.inSync, required this.onTap});
-  final bool inSync;
+  const _SyncPill({required this.inSync, required this.hearing, required this.onTap});
+  final bool inSync, hearing;
   final VoidCallback onTap;
 
   @override
@@ -611,10 +625,10 @@ class _SyncPill extends StatelessWidget {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: inSync ? inSyncColor : null,
-                    border: inSync ? null : Border.all(color: listeningColor, width: 2),
+                    border: inSync ? null : Border.all(color: hearing ? listeningColor : Shades.strongOutline, width: 2),
                   ),
                 ),
-                Text(inSync ? 'In sync' : 'Listening',
+                Text(inSync ? 'In sync' : (hearing ? 'Listening' : 'Mic off'),
                     key: const Key('sync-state'), style: archivo(14, weight: 700, color: Shades.text)),
               ]),
             ),

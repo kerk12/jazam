@@ -38,6 +38,14 @@ class Track {
   final SongSource? source;
 }
 
+/// A sheet the user asked for cannot be used. [message] says why, for the screen.
+class SheetRejected implements Exception {
+  const SheetRejected(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
 /// [SongPipeline.prepare] was told to stop.
 class PrepareCancelled implements Exception {
   const PrepareCancelled();
@@ -254,10 +262,10 @@ class PreparedSong {
 
   Analysis get analysis => chords.analysis;
 
-  PreparedSong _with(Sheet? sheet, ChordChoice chords) => PreparedSong(
+  PreparedSong _with(Sheet? sheet, ChordChoice chords, {String? artist, String? title}) => PreparedSong(
         track: track,
-        artist: artist,
-        title: title,
+        artist: artist ?? this.artist,
+        title: title ?? this.title,
         timeline: timeline,
         index: index,
         sheet: sheet,
@@ -307,7 +315,10 @@ class SongPipeline {
         cancelled: cancelled,
       );
 
-  /// Everything the display needs for the song in [request], or in the audio file [file].
+  /// Everything the display needs for the song in [request], or in the audio file [file]. With
+  /// [takeFile] that file is a copy made for the app, and moves into its cache.
+  ///
+  /// A name missing from the request comes from the recording's title.
   ///
   /// Without a link in the request, the recording is the one used last time for [songKey]
   /// (Shazam's track id), then the one at [hint] (a link Shazam lists), then what a search
@@ -318,6 +329,7 @@ class SongPipeline {
   Future<PreparedSong> prepare(
     SongRequest request, {
     String? file,
+    bool takeFile = false,
     String? songKey,
     Uri? hint,
     Uri? sheetLink,
@@ -339,7 +351,10 @@ class SongPipeline {
     }
 
     final chordProvider = this.chordProvider; // a change of source in the meantime is for later
-    var status = PrepareStatus(sheetStep: chordProvider == null || !useSheet ? null : Progress.waiting, sheetFrom: chordProvider?.name);
+    var status = PrepareStatus(
+        artist: request.artist,
+        title: request.title,
+        sheetStep: chordProvider == null || !useSheet ? null : Progress.waiting, sheetFrom: chordProvider?.name);
     var over = false; // a sheet that comes in after the song failed is no news
     void progress(PrepareStatus next) {
       status = next;
@@ -362,7 +377,10 @@ class SongPipeline {
 
       // The sheet is usually a small web request; it runs while the recording downloads and is analysed.
       void startSheet(String recordingId, String recordingTitle) {
-        if (title.isEmpty) (artist, title) = splitTitle(recordingTitle);
+        final (byArtist, called) = splitTitle(recordingTitle);
+        if (artist.isEmpty) artist = byArtist;
+        if (title.isEmpty) title = called;
+        progress(status.copyWith(artist: artist, title: title));
         final provider = chordProvider;
         if (provider == null || sheetFuture != null) return;
         final sheetClock = Stopwatch()..start();
@@ -380,7 +398,10 @@ class SongPipeline {
       if (file != null) {
         final name = file.split(RegExp(r'[\\/]')).last;
         final stem = name.contains('.') ? name.substring(0, name.lastIndexOf('.')) : name;
-        track = Track(id: 'file-${await Isolate.run(_hashJob(file))}', path: file, title: stem);
+        progress(status.copyWith(recording: Progress.running));
+        final id = 'file-${await Isolate.run(_hashJob(file))}';
+        check();
+        track = Track(id: id, path: takeFile ? await _takeFile(file, id) : file, title: stem);
         startSheet(track.id, track.title);
       } else {
         stage('Finding the recording');
@@ -496,14 +517,28 @@ class SongPipeline {
   Future<ChordChoice> _chords(ChordProvider? provider, Sheet? sheet, String? problem, Timeline timeline, String recordingId) =>
       Isolate.run(_chordsJob(sheet, problem, timeline, provider?.name ?? 'the sheet', beatsPerBar?.call(recordingId)));
 
-  /// [song] with its chords from the present [chordProvider], or from its sheet at [sheetLink],
-  /// and with the present beats in a bar. Nothing is downloaded or analysed again.
-  Future<PreparedSong> place(PreparedSong song, {Uri? sheetLink}) async {
+  /// [song] with the sheet [provider] has for [request], which the user asked for by its link or
+  /// by the names of the song. Throws [SheetRejected] when that cannot be had or does not fit.
+  Future<PreparedSong> placeSheet(PreparedSong song, ChordProvider provider, SheetRequest request) async {
+    final id = song.track.id;
+    final (sheet, problem) = await fetchSheet(provider, request);
+    if (sheet == null) {
+      throw SheetRejected(request.link == null ? 'There is no sheet under this name.' : 'Jazam could not read that sheet.');
+    }
+    final chords = await _chords(provider, sheet, problem, song.timeline, id);
+    if (!chords.fromSheet) throw const SheetRejected('That sheet does not fit this recording.');
+    await _saveSheet(provider, sheet, id, overwrite: true);
+    return song._with(sheet, chords, artist: request.artist, title: request.title);
+  }
+
+  /// [song] with its chords from the present [chordProvider], and with the present beats in a
+  /// bar. Nothing is downloaded or analysed again.
+  Future<PreparedSong> place(PreparedSong song) async {
     final provider = chordProvider, id = song.track.id;
     Sheet? sheet;
     String? problem;
     if (provider != null) {
-      final request = SheetRequest(artist: song.artist, title: song.title, link: sheetLink);
+      final request = SheetRequest(artist: song.artist, title: song.title);
       final bool fresh;
       (sheet, problem, fresh) = await _sheet(provider, id, request, useSheet: true, useCache: true);
       if (sheet != null) await _saveSheet(provider, sheet, id, overwrite: fresh);
@@ -572,17 +607,43 @@ class SongPipeline {
     final id = '${provider.id}-${source.id}';
     Track track(String path) =>
         Track(id: id, path: path, title: source.title, providerId: provider.id, source: source);
-    final audio = await Directory('$cacheDir/audio').create(recursive: true);
+    final had = _audioOf(id);
+    if (had != null) return track(had);
+    final path = await provider.download(source, work.path, onProgress: onProgress, cancelled: cancelled);
+    if (cancelled?.call() ?? false) throw const PrepareCancelled();
+    return track(await _keep(path, id));
+  }
+
+  /// The cached audio of a recording.
+  String? _audioOf(String id) {
+    final audio = Directory('$cacheDir/audio');
+    if (!audio.existsSync()) return null;
     for (final entry in audio.listSync().whereType<File>()) {
       final name = entry.uri.pathSegments.last;
       final dot = name.lastIndexOf('.');
-      if ((dot < 0 ? name : name.substring(0, dot)) == id) return track(entry.path);
+      if ((dot < 0 ? name : name.substring(0, dot)) == id) return entry.path;
     }
-    final path = await provider.download(source, work.path, onProgress: onProgress, cancelled: cancelled);
-    if (cancelled?.call() ?? false) throw const PrepareCancelled();
+    return null;
+  }
+
+  /// Moves complete audio into the cache.
+  Future<String> _keep(String path, String id) async {
     final name = path.split(RegExp(r'[\\/]')).last;
     final extension = name.contains('.') ? name.substring(name.lastIndexOf('.')) : '';
-    return track((await File(path).rename('${audio.path}/$id$extension')).path);
+    final audio = await Directory('$cacheDir/audio').create(recursive: true);
+    return (await File(path).rename('${audio.path}/$id$extension')).path;
+  }
+
+  /// Moves the app's copy of a file of the user's into the cache, and the folder it came in away.
+  Future<String> _takeFile(String path, String id) async {
+    final had = _audioOf(id);
+    if (had == path) return path;
+    final kept = had ?? await _keep(path, id);
+    try {
+      if (had != null) await File(path).delete();
+      await File(path).parent.delete(); // only when empty
+    } catch (_) {}
+    return kept;
   }
 
   // -------------------------------------------------------------------------- sheets

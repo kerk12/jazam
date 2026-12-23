@@ -18,6 +18,10 @@ import '../core/song_provider.dart';
 import '../core/tracker.dart';
 import 'decode.dart';
 import 'mic.dart';
+import 'pick_file.dart';
+
+/// What the user gave on "Pick the recording". Names may be empty.
+typedef Pick = ({String artist, String title, Uri? link, String? file, Uri? sheetLink});
 
 enum Phase { idle, listening, preparing, live }
 
@@ -30,12 +34,16 @@ class Session extends ChangeNotifier {
     this.songProviders = const [],
     Settings? settings,
     this._pipeline,
+    this.pickFile = pickAudioFile,
   })  : mic = microphone ?? Microphone(),
         settings = settings ?? Settings();
 
   final Microphone mic;
   final List<ChordProvider> chordProviders;
   final List<SongProvider> songProviders;
+
+  /// Lets the user choose an audio file, and gives the path of a copy of it.
+  final Future<String?> Function() pickFile;
 
   Settings settings;
   Future<void>? _opening;
@@ -79,13 +87,16 @@ class Session extends ChangeNotifier {
   /// How far getting the song ready has come.
   PrepareStatus preparing = const PrepareStatus();
 
-  /// Where the song in the room is by Shazam's answer, before the recording takes over.
-  double get songPosition => match?.position(monotonicClock()) ?? 0;
+  /// Where the song in the room is by Shazam's answer, before the recording takes over. Null when the song was started from a link or a file.
+  double? get songPosition => match?.position(monotonicClock());
 
   PreparedSong? song;
   LiveModel? live;
   SyncTracker? tracker;
   SyncLoop? loop;
+
+  /// False when the song was started without a microphone: only the user can say where it is.
+  bool microphoneOn = true;
 
   SongPipeline? _pipeline;
 
@@ -129,26 +140,33 @@ class Session extends ChangeNotifier {
 
   String _seconds(Stopwatch watch) => '${(watch.elapsedMilliseconds / 1000).toStringAsFixed(1)} s';
 
-  Future<void> listen() async {
-    final run = ++_run;
-    bool stale() => run != _run;
-    phase = Phase.listening;
+  /// Forgets the song before, for a run that starts with [first].
+  void _begin(Phase first) {
+    phase = first;
     error = null;
     match = null;
     foundAfter = null;
     preparing = const PrepareStatus();
     song = null;
     live = null;
+    sheetProblem = null;
+    microphoneOn = true;
     hearing = const IdentifyProgress(Hearing.listening, 1);
     _capture = null;
     log.clear();
+  }
+
+  Future<void> listen() async {
+    final run = ++_run;
+    bool stale() => run != _run;
+    _begin(Phase.listening);
     _status('Starting the microphone');
     final total = Stopwatch()..start();
     try {
       final capture = await mic.start();
       if (stale()) return;
       _capture = capture;
-      await WakelockPlus.enable();
+      await _keepAwake(true);
 
       final found = await identify(capture, onProgress: (progress) {
         if (stale()) return;
@@ -168,35 +186,93 @@ class Session extends ChangeNotifier {
           'at ${fmtTime(found.offset)} in the song)');
 
       phase = Phase.preparing;
-      final pipeline = await _openPipeline();
-      if (stale()) return;
-      final watch = Stopwatch()..start();
-      final prepared = await pipeline.prepareMatch(found, onStage: _status, onNote: _note, cancelled: stale, onProgress: (status) {
-        preparing = status;
-        notifyListeners();
-      });
-      if (stale()) return;
-      song = prepared;
-      _note('Recording ready after ${_seconds(watch)} (${prepared.track.id}, '
-          '${fmtTime(prepared.timeline.duration)}); stages in ms: ${prepared.milliseconds}');
-      _note(prepared.chords.message);
-
+      final prepared = await _prepare(stale, (pipeline) => pipeline.prepareMatch(found,
+          onStage: _status, onNote: _note, cancelled: stale, onProgress: _progress));
+      if (prepared == null) return;
       final tracker = SyncTracker()
         ..setAnchor(found.offset, at: found.at, source: 'shazam', heardAt: found.at + found.window);
       final loop = SyncLoop(capture, prepared.index!, tracker);
       loop.prime();
       _note('First sync: ${loop.lastResult}, ${loop.lastMatch?.votes ?? 0} votes, '
           'match took ${loop.lastStepMicros ~/ 1000} ms');
-      loop.start();
-      this.tracker = tracker;
-      this.loop = loop;
-      live = _model(prepared, LivePlayer(tracker, prepared.analysis.duration));
+      _follow(prepared, tracker, loop);
       _note('Chords on screen ${_seconds(total)} after pressing Listen');
-      phase = Phase.live;
-      notifyListeners();
     } catch (problem) {
       if (!stale()) await _fail('$problem');
     }
+  }
+
+  /// Gets the chords of a recording the user chose. The song in the room has not been heard, so
+  /// Play along waits for it, or for the user to set the timing by hand.
+  Future<void> start(Pick pick) async {
+    final run = ++_run;
+    bool stale() => run != _run;
+    _begin(Phase.preparing);
+    preparing = PrepareStatus(artist: pick.artist, title: pick.title);
+    _status('Getting the recording');
+    try {
+      await _release(); // of the song before
+      if (stale()) return;
+      await _keepAwake(true);
+      await _opening;
+      if (stale()) return;
+      final sheetLink = pick.sheetLink;
+      if (sheetLink != null) _useSourceOf(sheetLink);
+      final prepared = await _prepare(stale, (pipeline) => pipeline.prepare(
+            SongRequest(artist: pick.artist, title: pick.title, link: pick.link),
+            file: pick.file,
+            takeFile: true,
+            sheetLink: sheetLink,
+            onStage: _status,
+            onNote: _note,
+            cancelled: stale,
+            onProgress: _progress,
+          ));
+      if (prepared == null) return;
+      final tracker = SyncTracker();
+      SyncLoop? loop;
+      try {
+        final capture = await mic.start();
+        if (stale()) return;
+        _capture = capture;
+        loop = SyncLoop(capture, prepared.index!, tracker);
+      } catch (problem) {
+        if (stale()) return;
+        microphoneOn = false;
+        _note('No microphone: $problem');
+      }
+      _follow(prepared, tracker, loop);
+    } catch (problem) {
+      if (!stale()) await _fail('$problem');
+    }
+  }
+
+  void _progress(PrepareStatus status) {
+    preparing = status;
+    notifyListeners();
+  }
+
+  /// The song [job] prepares; null when the run is over by then.
+  Future<PreparedSong?> _prepare(bool Function() stale, Future<PreparedSong> Function(SongPipeline pipeline) job) async {
+    final pipeline = await _openPipeline();
+    if (stale()) return null;
+    final watch = Stopwatch()..start();
+    final prepared = await job(pipeline);
+    if (stale()) return null;
+    _note('Recording ready after ${_seconds(watch)} (${prepared.track.id}, '
+        '${fmtTime(prepared.timeline.duration)}); stages in ms: ${prepared.milliseconds}');
+    _note(prepared.chords.message);
+    return prepared;
+  }
+
+  void _follow(PreparedSong prepared, SyncTracker tracker, SyncLoop? loop) {
+    loop?.start();
+    song = prepared;
+    this.tracker = tracker;
+    this.loop = loop;
+    live = _model(prepared, LivePlayer(tracker, prepared.analysis.duration));
+    phase = Phase.live;
+    notifyListeners();
   }
 
   LiveModel _model(PreparedSong song, LivePlayer player) => LiveModel(
@@ -261,23 +337,70 @@ class Session extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Why the sheet the user asked for last is not used; null when nothing went wrong.
+  String? sheetProblem;
+
+  ChordProvider? _readerOf(Uri sheetLink) => chordProviders.where((provider) => provider.accepts(sheetLink)).firstOrNull;
+
+  void _useSourceOf(Uri sheetLink) {
+    final provider = _readerOf(sheetLink);
+    if (provider == null) return;
+    settings
+      ..chordSource = provider.id
+      ..save();
+  }
+
+  /// Uses what the user picked while a song plays: only another sheet for this recording, or
+  /// another recording altogether.
+  Future<void> change(Pick pick) async {
+    final song = this.song;
+    final same = song != null && live != null && pick.file == null && (pick.link == null || pick.link == song.track.source?.link);
+    if (!same) return start(pick);
+    final link = pick.sheetLink;
+    final artist = pick.artist.isEmpty ? song.artist : pick.artist, title = pick.title.isEmpty ? song.title : pick.title;
+    if (link == null && artist == song.artist && title == song.title) return;
+    final provider = link != null ? _readerOf(link) : chordProvider ?? chordProviders.firstOrNull;
+    if (provider == null) return;
+    await _change((pipeline) async {
+      final next = await pipeline.placeSheet(song, provider, SheetRequest(artist: artist, title: title, link: link));
+      return (next, provider.id);
+    });
+  }
+
   /// Places the chords of the song being played by the present settings. The song goes on under
   /// it: only the chords change, not the position.
-  Future<void> _placeAgain() async {
-    final song = this.song, run = _run, turn = ++_placed;
-    if (song == null || live == null) return notifyListeners();
+  Future<void> _placeAgain() {
+    final song = this.song;
+    if (song == null || live == null) {
+      notifyListeners();
+      return Future.value();
+    }
+    return _change((pipeline) async => (await pipeline.place(song), null));
+  }
+
+  /// Swaps in what [job] makes of the song, with the chord source it came from if that is new.
+  Future<void> _change(Future<(PreparedSong, String?)> Function(SongPipeline pipeline) job) async {
+    final run = _run, turn = ++_placed;
     bool stale() => run != _run || turn != _placed;
     placing = true;
+    sheetProblem = null;
     notifyListeners();
     try {
-      final next = await (await _openPipeline()).place(song);
+      final (next, source) = await job(await _openPipeline());
       final live = this.live;
       if (stale() || live == null) return;
-      this.song = next;
+      if (source != null && source != chordProvider?.id) {
+        settings
+          ..chordSource = source
+          ..save();
+      }
+      song = next;
       this.live = _model(next, live.player);
       _note(next.chords.message);
     } catch (problem) {
-      if (!stale()) _note('The chords stay as they are: $problem');
+      if (stale()) return;
+      if (problem is SheetRejected) sheetProblem = problem.message;
+      _note('The chords stay as they are: $problem');
     } finally {
       if (turn == _placed) {
         placing = false;
@@ -301,9 +424,18 @@ class Session extends ChangeNotifier {
     _capture = null;
     try {
       await mic.stop();
-      await WakelockPlus.disable();
     } catch (_) {
       // Nothing to release when the microphone never started.
+    }
+    await _keepAwake(false);
+  }
+
+  /// Whether the screen stays on. Without that the app works as well.
+  Future<void> _keepAwake(bool on) async {
+    try {
+      await WakelockPlus.toggle(enable: on);
+    } catch (problem) {
+      debugPrint('[jazam] Screen lock: $problem');
     }
   }
 

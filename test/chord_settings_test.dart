@@ -69,7 +69,7 @@ void main() {
     return (session, model);
   }
 
-  Widget screen(ChoiceSession session, LiveModel model) => ChordSettings(session: session, live: model, onBack: () {});
+  Widget screen(ChoiceSession session, LiveModel model) => ChordSettings(session: session, live: model, onBack: () {}, onOtherSheet: () {});
 
   testWidgets('with a sheet', (tester) async {
     final (session, model) = playing();
@@ -90,7 +90,7 @@ void main() {
     expect(session.chosen, [Instrument.bass, Instrument.guitar, 'off']);
     // A bass has no capo, so there is nothing to choose.
     session.settings.diagrams = Instrument.bass;
-    await show(tester, ChordSettings(key: UniqueKey(), session: session, live: model, onBack: () {}));
+    await show(tester, ChordSettings(key: UniqueKey(), session: session, live: model, onBack: () {}, onOtherSheet: () {}));
     expect(find.text('Show them as'), findsNothing);
     expect(find.text('Chords in this song'), findsOneWidget);
   });
@@ -105,10 +105,10 @@ void main() {
     await looksLike('chord_settings_recording');
     // The provider was chosen, but had nothing.
     session.settings.chordSource = 'songbook';
-    await show(tester, ChordSettings(key: UniqueKey(), session: session, live: model, onBack: () {}));
+    await show(tester, ChordSettings(key: UniqueKey(), session: session, live: model, onBack: () {}, onOtherSheet: () {}));
     expect(find.text('No sheet from here fits this recording.'), findsOneWidget);
     session.placing = true;
-    await show(tester, ChordSettings(key: UniqueKey(), session: session, live: model, onBack: () {}));
+    await show(tester, ChordSettings(key: UniqueKey(), session: session, live: model, onBack: () {}, onOtherSheet: () {}));
     expect(find.text('Getting the sheet'), findsOneWidget);
   });
 

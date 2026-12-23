@@ -116,6 +116,9 @@ class LivePlayer {
 
   bool get playing => tracker.locked;
 
+  /// Whether the position means anything: not before the song was heard or placed by hand.
+  bool get known => tracker.position() != null;
+
   /// Manual sync: the song is at this position now.
   void seek(double seconds) => tracker.setAnchor(_clamp(seconds) + latencyOffset, source: 'manual');
 

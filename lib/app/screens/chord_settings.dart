@@ -13,11 +13,11 @@ import '../widgets/rows.dart';
 /// Where chords come from and how they are shown. What is chosen holds for every song, except
 /// the beats in a bar.
 class ChordSettings extends StatelessWidget {
-  const ChordSettings({super.key, required this.session, required this.live, required this.onBack});
+  const ChordSettings({super.key, required this.session, required this.live, required this.onBack, required this.onOtherSheet});
 
   final Session session;
   final LiveModel live; // of the song being played
-  final VoidCallback onBack;
+  final VoidCallback onBack, onOtherSheet;
 
   @override
   Widget build(BuildContext context) {
@@ -50,7 +50,30 @@ class ChordSettings extends StatelessWidget {
                 selected: option == provider,
                 onTap: () => session.useSource(option.id),
               ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 40),
+                child: TextButton(
+                  onPressed: onOtherSheet,
+                  style: TextButton.styleFrom(
+                    foregroundColor: Shades.text,
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size(0, 44),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: const RoundedRectangleBorder(),
+                  ),
+                  child: Text('Use a different sheet',
+                      style: archivo(16, line: 22, weight: 700).copyWith(decoration: TextDecoration.underline)),
+                ),
+              ),
+            ),
           ],
+          if (session.sheetProblem case final problem?)
+            Padding(
+              padding: const EdgeInsets.only(left: 40),
+              child: Semantics(liveRegion: true, child: Text(problem, style: archivo(15, line: 21, weight: 600))),
+            ),
           const SizedBox(height: 18),
           if (fromSheet && live.hasSecondSet && diagrams != Instrument.bass) ..._showAs() else ..._inThisSong(),
         ]),

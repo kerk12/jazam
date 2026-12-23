@@ -12,6 +12,8 @@ enum Progress { waiting, running, done, skipped }
 /// be done first.
 class PrepareStatus {
   const PrepareStatus({
+    this.artist = '',
+    this.title = '',
     this.recording = Progress.waiting,
     this.recordingFrom,
     this.downloaded,
@@ -25,6 +27,7 @@ class PrepareStatus {
     this.segments = const [],
   });
 
+  final String artist, title; // empty until known: a link may only name the song along the way
   final Progress recording;
   final String? recordingFrom; // the song provider's name; null for a file of the user's
   final double? downloaded; // share of the download, 0..1
@@ -41,6 +44,8 @@ class PrepareStatus {
   final List<ChordSegment> segments; // the recording's own chords, then the ones that will be played
 
   PrepareStatus copyWith({
+    String? artist,
+    String? title,
     Progress? recording,
     String? recordingFrom,
     double? downloaded,
@@ -54,6 +59,8 @@ class PrepareStatus {
     List<ChordSegment>? segments,
   }) =>
       PrepareStatus(
+        artist: artist ?? this.artist,
+        title: title ?? this.title,
         recording: recording ?? this.recording,
         recordingFrom: recordingFrom ?? this.recordingFrom,
         downloaded: downloaded ?? this.downloaded,
