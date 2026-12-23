@@ -8,7 +8,7 @@ Three rules hold throughout:
 2. **The app is complete without a provider.** It then works the chords out from the recording. Every screen has to make sense in that build.
 3. **Recordings come through `SongProvider`.** The YouTube provider ships with the app for now. Only `lib/main.dart` names it, so it can move out later without touching the rest.
 
-Status: batches 1 to 4 are done. Next is batch 5.
+Status: batches 1 to 5 are done. Next is batch 6.
 
 ## Chord providers
 
@@ -329,22 +329,22 @@ Tests: the fill for all 24 triads, `A7sus4`, `F#m7`, `G/B`, `Bdim` and `N`. Gold
 
 Tests: progress events against a fake `ShazamClient`, and the status text for each.
 
-### Batch 5: Getting the chords
+### Batch 5: Getting the chords (done)
 
 - "Found after 8 seconds", the song title at 84 px, then the artist. Long titles shrink to three lines at most.
 - A 104 px song strip, uncovered from the left as work gets done, with a playhead at the live position. That position runs from Shazam's offset, which is known before the download starts.
 - The strip is empty until the beats are found. It then shows the chords decoded from the recording, and the placed ones once they are ready.
-- `SongPipeline.prepare` reports typed steps, each waiting, running, done or skipped, with a detail line:
+- `SongPipeline.prepare` reports a `PrepareStatus`: each step waiting, running, done or skipped, with what is known so far. The analysis sends the duration and the timeline as soon as it has them. `prepareSteps` writes the words:
 
 | Step | Detail when done |
 |---|---|
-| Recording downloaded | From YouTube, deleted after 1 day (the song provider's name, and the Storage setting) |
+| Recording downloaded | From YouTube (the song provider's name). Batch 14 adds "deleted after 1 day", from the Storage setting |
 | Chord sheet found | provider name, credit, capo |
 | Beats and key found | 117 BPM, A major |
 | Placing the chords | Matching the sheet to every beat |
 | Join the song | You come in wherever it is by then |
 
-- Without a sheet, the second step is left out and the fourth reads "Working out the chords", with "Listening to every beat of the recording".
+- Without a chord provider, the second step is left out. When the provider has no sheet, it reads "No chord sheet found". In both cases the fourth step reads "Working out the chords", with "Listening to every beat of the recording".
 - The download and the lookup run side by side, so either can finish first. The order on screen is fixed.
 
 Tests: step order with a sheet, without one, and with a failed lookup.

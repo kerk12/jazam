@@ -16,6 +16,7 @@ import 'chords.dart';
 import 'dsp/resample.dart';
 import 'fingerprint.dart';
 import 'identify.dart';
+import 'prepare_status.dart';
 import 'sheet.dart';
 import 'song_provider.dart';
 import 'timeline.dart';
@@ -142,7 +143,16 @@ class Recording {
 }
 
 /// Analyse a WAV file. Give [cached] to skip the analysis and only build the fingerprint index.
-Recording analyseWav(String wavPath, {Timeline? cached, bool wantIndex = true, void Function(String stage)? onStage}) {
+///
+/// [onDuration] and [onTimeline] are called as soon as each is known, while the rest goes on.
+Recording analyseWav(
+  String wavPath, {
+  Timeline? cached,
+  bool wantIndex = true,
+  void Function(String stage)? onStage,
+  void Function(double seconds)? onDuration,
+  void Function(Timeline timeline)? onTimeline,
+}) {
   final stage = onStage ?? (_) {};
   final ms = <String, int>{};
   final clock = Stopwatch()..start();
@@ -154,6 +164,7 @@ Recording analyseWav(String wavPath, {Timeline? cached, bool wantIndex = true, v
   stage('Decoding audio');
   final audio = decodeWavMono(File(wavPath).readAsBytesSync());
   lap('read');
+  onDuration?.call(audio.samples.length / audio.sampleRate);
   var timeline = cached;
   if (timeline == null) {
     final y = resampleTo(audio.samples, audio.sampleRate, analysisRate);
@@ -163,6 +174,7 @@ Recording analyseWav(String wavPath, {Timeline? cached, bool wantIndex = true, v
     ms.addAll(trace.milliseconds);
     clock.reset();
   }
+  onTimeline?.call(timeline);
   ReferenceIndex? index;
   if (wantIndex) {
     stage('Fingerprinting the recording');
@@ -173,8 +185,14 @@ Recording analyseWav(String wavPath, {Timeline? cached, bool wantIndex = true, v
 }
 
 // Built here, away from any caller's variables, so that only these values travel to the isolate.
-Recording Function() _analysisJob(String wavPath, Timeline? cached, bool wantIndex, SendPort stages) =>
-    () => analyseWav(wavPath, cached: cached, wantIndex: wantIndex, onStage: stages.send);
+Recording Function() _analysisJob(String wavPath, Timeline? cached, bool wantIndex, SendPort news) => () => analyseWav(
+      wavPath,
+      cached: cached,
+      wantIndex: wantIndex,
+      onStage: news.send,
+      onDuration: news.send,
+      onTimeline: news.send,
+    );
 
 ChordChoice Function() _chordsJob(Sheet? sheet, String? problem, Timeline timeline, String source) =>
     () => chooseChords(sheet, problem, timeline, source: source);
@@ -182,10 +200,21 @@ ChordChoice Function() _chordsJob(Sheet? sheet, String? problem, Timeline timeli
 String Function() _hashJob(String path) => () => contentHash(File(path));
 
 /// [analyseWav] off the calling isolate, so a UI stays alive.
-Future<Recording> analyseWavInIsolate(String wavPath,
-    {Timeline? cached, bool wantIndex = true, void Function(String stage)? onStage}) async {
+Future<Recording> analyseWavInIsolate(
+  String wavPath, {
+  Timeline? cached,
+  bool wantIndex = true,
+  void Function(String stage)? onStage,
+  void Function(double seconds)? onDuration,
+  void Function(Timeline timeline)? onTimeline,
+}) async {
   final port = ReceivePort();
-  final subscription = port.listen((message) => onStage?.call(message as String));
+  final subscription = port.listen((message) => switch (message) {
+        final String stage => onStage?.call(stage),
+        final double seconds => onDuration?.call(seconds),
+        final Timeline timeline => onTimeline?.call(timeline),
+        _ => null,
+      });
   try {
     return await Isolate.run(_analysisJob(wavPath, cached, wantIndex, port.sendPort));
   } finally {
@@ -241,6 +270,7 @@ class SongPipeline {
   /// [prepare] for a song Shazam named.
   Future<PreparedSong> prepareMatch(
     SongMatch match, {
+    void Function(PrepareStatus status)? onProgress,
     void Function(String stage)? onStage,
     void Function(String line)? onNote,
     bool Function()? cancelled,
@@ -249,6 +279,7 @@ class SongPipeline {
         SongRequest(artist: match.artist, title: match.title),
         songKey: match.key,
         hint: match.link,
+        onProgress: onProgress,
         onStage: onStage,
         onNote: onNote,
         cancelled: cancelled,
@@ -260,6 +291,8 @@ class SongPipeline {
   /// (Shazam's track id), then the one at [hint] (a link Shazam lists), then what a search
   /// finds. When it cannot be had, another is searched for once. A link in the request is what
   /// the user asked for, and is never swapped for another recording.
+  ///
+  /// [onProgress] is for a screen; [onStage] and [onNote] are for a log.
   Future<PreparedSong> prepare(
     SongRequest request, {
     String? file,
@@ -269,6 +302,7 @@ class SongPipeline {
     bool useSheet = true,
     bool wantIndex = true,
     bool useCache = true,
+    void Function(PrepareStatus status)? onProgress,
     void Function(String stage)? onStage,
     void Function(String line)? onNote,
     bool Function()? cancelled,
@@ -280,6 +314,13 @@ class SongPipeline {
     void stage(String text) {
       check();
       onStage?.call(text);
+    }
+
+    var status = PrepareStatus(sheetStep: chordProvider == null || !useSheet ? null : Progress.waiting, sheetFrom: chordProvider?.name);
+    var over = false; // a sheet that comes in after the song failed is no news
+    void progress(PrepareStatus next) {
+      status = next;
+      if (!over && !(cancelled?.call() ?? false)) onProgress?.call(next);
     }
 
     final ms = <String, int>{};
@@ -302,9 +343,15 @@ class SongPipeline {
         final provider = chordProvider;
         if (provider == null || sheetFuture != null) return;
         final sheetClock = Stopwatch()..start();
+        if (useSheet) progress(status.copyWith(sheetStep: Progress.running));
         sheetFuture = _sheet(provider, recordingId, SheetRequest(artist: artist, title: title, link: sheetLink),
                 useSheet: useSheet, useCache: useCache)
-            .whenComplete(() => ms['sheet'] = sheetClock.elapsedMilliseconds);
+            .then((result) {
+          ms['sheet'] = sheetClock.elapsedMilliseconds;
+          final sheet = result.$1;
+          if (useSheet) progress(status.copyWith(sheetStep: sheet == null ? Progress.skipped : Progress.done, sheet: sheet));
+          return result;
+        });
       }
 
       if (file != null) {
@@ -314,6 +361,7 @@ class SongPipeline {
         startSheet(track.id, track.title);
       } else {
         stage('Finding the recording');
+        progress(status.copyWith(recording: Progress.running));
         var (provider, source) = await _findSong(request, songKey: songKey, hint: hint);
         lap('find');
         Track? got;
@@ -321,12 +369,14 @@ class SongPipeline {
           check();
           startSheet('${provider.id}-${source.id}', source.title);
           stage('Downloading the recording');
+          progress(status.copyWith(recordingFrom: provider.name));
           var shown = -1;
           try {
             got = await _download(provider, source, work, cancelled: cancelled, onProgress: (received, total) {
               final percent = total > 0 ? 100 * received ~/ total : 0;
               if (percent != shown && !(cancelled?.call() ?? false)) {
                 onStage?.call('Downloading the recording (${shown = percent}%)');
+                if (total > 0) progress(status.copyWith(downloaded: received / total));
               }
             });
           } on SongUnavailable catch (problem) {
@@ -353,6 +403,7 @@ class SongPipeline {
         lap('download');
       }
       check();
+      progress(status.copyWith(recording: Progress.done, beats: Progress.running));
 
       var wavPath = track.path;
       if (!track.path.toLowerCase().endsWith('.wav')) {
@@ -365,9 +416,24 @@ class SongPipeline {
       final timelineFile = File('$cacheDir/timeline/${track.id}.json');
       final cached = useCache && timelineFile.existsSync() ? await Timeline.load(timelineFile.path) : null;
       stage(cached != null ? 'Loading cached analysis' : 'Analysing the recording');
-      final recording = await analyseWavInIsolate(wavPath, cached: cached, wantIndex: wantIndex, onStage: (text) {
-        if (!(cancelled?.call() ?? false)) onStage?.call(text);
-      });
+      void timelineIn(Timeline timeline) => progress(status.copyWith(
+            beats: Progress.done,
+            duration: timeline.duration,
+            timeline: timeline,
+            segments: timeline.decodedSegments(),
+            chords: Progress.running,
+          ));
+      if (cached != null) timelineIn(cached);
+      final recording = await analyseWavInIsolate(
+        wavPath,
+        cached: cached,
+        wantIndex: wantIndex,
+        onStage: (text) {
+          if (!(cancelled?.call() ?? false)) onStage?.call(text);
+        },
+        onDuration: (seconds) => progress(status.copyWith(duration: seconds)),
+        onTimeline: cached == null ? timelineIn : null,
+      );
       if (cached == null) await recording.timeline.save(timelineFile.path);
       ms.addAll(recording.milliseconds);
 
@@ -380,6 +446,7 @@ class SongPipeline {
           _chordsJob(sheet, problem, recording.timeline, chordProvider?.name ?? 'the sheet'));
       lap('align');
       check();
+      progress(status.copyWith(chords: Progress.done, segments: chords.analysis.chords()));
 
       final source = track.source;
       if (songKey != null && source != null) songs.remember(songKey, track.providerId!, source);
@@ -395,6 +462,7 @@ class SongPipeline {
         milliseconds: ms,
       );
     } finally {
+      over = true;
       try {
         await work.delete(recursive: true);
       } catch (_) {

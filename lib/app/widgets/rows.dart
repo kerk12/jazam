@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/prepare_status.dart';
 import '../theme.dart';
 
 /// One choice of a list: a ring, a title and a line about it.
@@ -36,13 +37,11 @@ class RadioRow extends StatelessWidget {
       );
 }
 
-enum StepMark { waiting, running, done, skipped }
-
 /// One step of getting the chords, with what came of it.
 class StepRow extends StatelessWidget {
   const StepRow({super.key, required this.mark, required this.title, this.detail});
 
-  final StepMark mark;
+  final Progress mark;
   final String title;
   final String? detail;
 
@@ -50,16 +49,16 @@ class StepRow extends StatelessWidget {
   Widget build(BuildContext context) => MergeSemantics(
         child: Semantics(
           value: switch (mark) {
-            StepMark.waiting => 'Not started',
-            StepMark.running => 'Under way',
-            StepMark.done => 'Done',
-            StepMark.skipped => 'Skipped',
+            Progress.waiting => 'Not started',
+            Progress.running => 'Under way',
+            Progress.done => 'Done',
+            Progress.skipped => 'Skipped',
           },
           child: _MarkedRow(
             mark: CustomPaint(painter: _MarkPainter(mark)),
             title: title,
             detail: detail,
-            dim: mark == StepMark.waiting || mark == StepMark.skipped,
+            dim: mark == Progress.waiting || mark == Progress.skipped,
           ),
         ),
       );
@@ -92,7 +91,7 @@ class _MarkedRow extends StatelessWidget {
 
 class _MarkPainter extends CustomPainter {
   const _MarkPainter(this.mark);
-  final StepMark mark;
+  final Progress mark;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -111,14 +110,14 @@ class _MarkPainter extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2.6);
     switch (mark) {
-      case StepMark.waiting:
+      case Progress.waiting:
         ring(Shades.outline, 2);
-      case StepMark.running:
+      case Progress.running:
         ring(Shades.text, 8);
-      case StepMark.done:
+      case Progress.done:
         canvas.drawCircle(centre, radius, Paint()..color = Shades.text);
         line(const [Offset(-5, 0.5), Offset(-1.5, 4), Offset(5, -3.5)], Shades.background);
-      case StepMark.skipped:
+      case Progress.skipped:
         ring(Shades.outline, 2);
         line(const [Offset(-5, 0), Offset(5, 0)], Shades.secondary);
     }

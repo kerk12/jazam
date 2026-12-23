@@ -5,10 +5,10 @@ import '../core/chord_provider.dart';
 import '../core/song_provider.dart';
 import 'live_view.dart';
 import 'screens/listening.dart';
+import 'screens/preparing.dart';
 import 'screens/start.dart';
 import 'session.dart';
 import 'theme.dart';
-import 'widgets/buttons.dart';
 
 /// Shows the screen for where the session is. Going back does what the button on the screen does.
 class Home extends StatefulWidget {
@@ -66,19 +66,14 @@ class _HomeState extends State<Home> {
             log: session.log,
           ),
         ),
-      _ => _preparing(),
+      _ => PreparingScreen(
+          title: session.match?.title ?? '',
+          artist: session.match?.artist ?? '',
+          foundAfter: session.foundAfter,
+          status: session.preparing,
+          position: () => session.songPosition,
+          onCancel: session.stop,
+        ),
     };
   }
-
-  // Until batch 5 gives it a screen of its own.
-  Widget _preparing() => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 24, children: [
-            Text(session.title, textAlign: TextAlign.center, style: archivo(34, weight: 800, width: 80)),
-            Text(session.status, key: const Key('status'), textAlign: TextAlign.center),
-            PillButton('Cancel', kind: ButtonKind.outlined, onPressed: session.stop),
-          ]),
-        ),
-      );
 }

@@ -8,6 +8,7 @@ import '../core/chords.dart';
 import '../core/identify.dart';
 import '../core/live.dart';
 import '../core/pipeline.dart';
+import '../core/prepare_status.dart';
 import '../core/room_pitches.dart';
 import '../core/song_provider.dart';
 import '../core/tracker.dart';
@@ -52,6 +53,14 @@ class Session extends ChangeNotifier {
   }
 
   SongMatch? match;
+  int? foundAfter; // seconds from listen() to the match
+
+  /// How far getting the song ready has come.
+  PrepareStatus preparing = const PrepareStatus();
+
+  /// Where the song in the room is by Shazam's answer, before the recording takes over.
+  double get songPosition => match?.position(monotonicClock()) ?? 0;
+
   PreparedSong? song;
   LiveModel? live;
   SyncTracker? tracker;
@@ -90,6 +99,8 @@ class Session extends ChangeNotifier {
     phase = Phase.listening;
     error = null;
     match = null;
+    foundAfter = null;
+    preparing = const PrepareStatus();
     song = null;
     live = null;
     hearing = const IdentifyProgress(Hearing.listening, 1);
@@ -115,6 +126,7 @@ class Session extends ChangeNotifier {
         return;
       }
       match = found;
+      foundAfter = total.elapsed.inSeconds;
       _note('Identified after ${_seconds(total)}: ${found.artist} - ${found.title} '
           '(attempt ${found.attempts}, ${found.window.toStringAsFixed(0)} s of audio, lookup ${found.lookupMs} ms, '
           'at ${fmtTime(found.offset)} in the song)');
@@ -128,11 +140,14 @@ class Session extends ChangeNotifier {
         songProviders: songProviders,
         chordProvider: chordProviderFor(chordProviders, chordSource),
       );
-      final preparing = Stopwatch()..start();
-      final prepared = await pipeline.prepareMatch(found, onStage: _status, onNote: _note, cancelled: stale);
+      final watch = Stopwatch()..start();
+      final prepared = await pipeline.prepareMatch(found, onStage: _status, onNote: _note, cancelled: stale, onProgress: (status) {
+        preparing = status;
+        notifyListeners();
+      });
       if (stale()) return;
       song = prepared;
-      _note('Recording ready after ${_seconds(preparing)} (${prepared.track.id}, '
+      _note('Recording ready after ${_seconds(watch)} (${prepared.track.id}, '
           '${fmtTime(prepared.timeline.duration)}); stages in ms: ${prepared.milliseconds}');
       _note(prepared.chords.message);
 

@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jazam/core/chord_provider.dart';
 import 'package:jazam/core/pipeline.dart';
+import 'package:jazam/core/prepare_status.dart';
 import 'package:jazam/core/sheet.dart';
 import 'package:jazam/core/song_provider.dart';
 import 'package:jazam/core/wav.dart';
@@ -240,6 +241,46 @@ void main() {
       expect((await pipeline([songs()], chords).prepare(heard)).sheet!.labels, ['Dm', 'A']);
       final refused = await pipeline([songs()], chords).prepare(heard, sheetLink: Uri.parse('https://no.example/2'));
       expect(refused.chords.message, contains('Fake chords cannot read https://no.example/2'));
+    });
+
+    test('the steps are reported in order, with a sheet, without one and with a failed lookup', () async {
+      Future<List<String>> steps(ChordProvider? chords) async {
+        final seen = <String>[];
+        await pipeline([songs()], chords).prepare(heard, useCache: false, onProgress: (s) {
+          final look = [s.recording, s.sheetStep, s.beats, s.chords].map((p) => p?.name ?? '-').join(' ');
+          if (seen.isEmpty || seen.last != look) seen.add(look);
+        });
+        return seen;
+      }
+
+      expect(await steps(null), [
+        'running - waiting waiting',
+        'done - running waiting',
+        'done - done running',
+        'done - done done',
+      ]);
+      // The sheet and the recording race, so only their own order is certain.
+      Future<List<String>> sheetSteps(ChordProvider chords) async => {for (final look in await steps(chords)) look.split(' ')[1]}.toList();
+      expect(await sheetSteps(FakeChords((_) async => sheet)), ['waiting', 'running', 'done']);
+      expect(await sheetSteps(FakeChords((_) async => null)), ['waiting', 'running', 'skipped']);
+      expect(await sheetSteps(FakeChords((_) async => throw const SocketException('offline'))), ['waiting', 'running', 'skipped']);
+      expect((await steps(FakeChords((_) async => sheet))).last, 'done done done done');
+    });
+
+    test('the status carries what the screen shows', () async {
+      final looks = <PrepareStatus>[];
+      final song = await pipeline([songs()], FakeChords((_) async => sheet)).prepare(heard, onProgress: looks.add);
+      expect(looks.last.recordingFrom, 'Fake one');
+      expect(looks.map((s) => s.downloaded).nonNulls.first, closeTo(1000 / recording.length, 1e-9));
+      final timelineAt = looks.indexWhere((s) => s.timeline != null);
+      expect(looks[timelineAt - 1].duration, closeTo(12, 0.1)); // before the beats are found
+      expect(looks[timelineAt].segments, isNotEmpty);
+      expect(looks.last.sheet!.credit, 'by hand');
+      expect(looks.last.segments, song.analysis.chords());
+      looks.clear(); // from the cache: the chords are there before the fingerprints
+      await pipeline([songs()]).prepare(heard, onProgress: looks.add);
+      expect(looks.last.chords, Progress.done);
+      expect(looks.last.sheetStep, isNull);
     });
 
     test('no sheet, a failed lookup and a switched-off sheet use the recording', () async {

@@ -1,9 +1,16 @@
 // Each screen at the size of its artboard, on a small phone and with large text.
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jazam/app/screens/listening.dart';
+import 'package:jazam/app/screens/preparing.dart';
 import 'package:jazam/app/screens/start.dart';
 import 'package:jazam/app/session.dart';
+import 'package:jazam/core/chords.dart';
 import 'package:jazam/core/identify.dart';
+import 'package:jazam/core/prepare_status.dart';
+import 'package:jazam/core/sheet.dart';
+import 'package:jazam/core/timeline.dart';
 import 'package:jazam/main.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -24,6 +31,26 @@ class StubSession extends Session {
     go(Phase.idle);
   }
 }
+
+/// A made-up song of three minutes in A major, a chord every eight beats at 120 BPM.
+final segments = [
+  for (var i = 0; i < 45; i++) ChordSegment(i * 4.0, i * 4.0 + 4, const ['G', 'Em', 'C', 'D', 'G'][i % 5]),
+];
+final timeline = Timeline(
+  duration: 180,
+  tempo: 120.2,
+  key: 'A major',
+  beats: Float64List(0),
+  times: Float64List(0),
+  chroma: const [],
+  rms: Float64List(0),
+  decoded: const [],
+);
+final sheet = Sheet.fromSections([
+  ('Verse', [
+    ['G', 'Em', 'C', 'D'],
+  ]),
+], capo: 2, credit: 'transcribed by Anna');
 
 void main() {
   testWidgets('start', (tester) async {
@@ -55,6 +82,80 @@ void main() {
     await tester.tap(find.text('Stop'));
     expect(stops, 1);
     await fitsSmallAndLarge(tester, screen);
+  });
+
+  group('getting the chords', () {
+    const begin = PrepareStatus(recording: Progress.running, recordingFrom: 'YouTube', downloaded: 0.456);
+    final beats = begin.copyWith(
+        recording: Progress.done, beats: Progress.done, chords: Progress.running, duration: 180, timeline: timeline, segments: segments);
+    List<String> words(PrepareStatus status) =>
+        [for (final step in prepareSteps(status)) '${step.state.name}: ${step.title}${step.detail == null ? '' : ' | ${step.detail}'}'];
+
+    test('the steps without a chord provider', () {
+      expect(words(begin), [
+        'running: Downloading the recording | From YouTube, 45%',
+        'waiting: Finding the beats and the key',
+        'waiting: Working out the chords | Listening to every beat of the recording',
+        'waiting: Join the song | You come in wherever it is by then',
+      ]);
+      expect(words(beats).take(3), [
+        'done: Recording downloaded | From YouTube',
+        'done: Beats and key found | 120 BPM, A major',
+        'running: Working out the chords | Listening to every beat of the recording',
+      ]);
+      expect(words(beats.copyWith(chords: Progress.done)).skip(2), [
+        'done: Chords worked out | Listening to every beat of the recording',
+        'running: Join the song | You come in wherever it is by then',
+      ]);
+      expect(words(const PrepareStatus(recording: Progress.done)).first, 'done: Recording ready | From your phone');
+    });
+
+    test('the steps with one', () {
+      final asked = beats.copyWith(sheetStep: Progress.running, sheetFrom: 'My sheets');
+      expect(words(asked)[1], 'running: Looking for a chord sheet | My sheets');
+      expect(words(asked.copyWith(sheetStep: Progress.done, sheet: sheet)).sublist(1, 4), [
+        'done: Chord sheet found | My sheets, transcribed by Anna, capo 2',
+        'done: Beats and key found | 120 BPM, A major',
+        'running: Placing the chords | Matching the sheet to every beat',
+      ]);
+      expect(words(asked.copyWith(sheetStep: Progress.skipped)).sublist(1, 4), [
+        'skipped: No chord sheet found | The chords come from the recording',
+        'done: Beats and key found | 120 BPM, A major',
+        'running: Working out the chords | Listening to every beat of the recording',
+      ]);
+    });
+
+    test('where the song is', () {
+      expect(songIsAt(41.9, 180), 'The song is at 0:41');
+      expect(songIsAt(41.9, null), 'The song is at 0:41');
+      expect(songIsAt(181, 180), 'The song has ended');
+    });
+
+    PreparingScreen screen({String title = 'Stand By Me', String artist = 'Ben E. King', PrepareStatus? status}) => PreparingScreen(
+          title: title,
+          artist: artist,
+          foundAfter: 8,
+          status: status ?? beats.copyWith(sheetStep: Progress.done, sheetFrom: 'My sheets', sheet: sheet),
+          position: () => 41.5,
+          onCancel: () {},
+        );
+
+    testWidgets('looks like its artboard', (tester) async {
+      await show(tester, screen());
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text('Found after 8 seconds'), findsOneWidget);
+      expect(find.text('3:00'), findsOneWidget);
+      await looksLike('preparing');
+    });
+
+    testWidgets('long titles shrink, and nothing overflows', (tester) async {
+      const long = "It's the End of the World as We Know It (And I Feel Fine) [2006 Remastered Version]";
+      await show(tester, screen(title: long, artist: 'R.E.M.', status: begin));
+      await tester.pump(const Duration(seconds: 2));
+      await looksLike('preparing_long');
+      await fitsSmallAndLarge(tester, () => screen(title: long));
+      await fitsSmallAndLarge(tester, () => screen(title: 'Supercalifragilisticexpialidocious'));
+    });
   });
 
   testWidgets('going back stops the run, and leaves the app only from the start', (tester) async {

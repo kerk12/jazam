@@ -7,6 +7,7 @@ import 'package:jazam/app/widgets/petal_wheel.dart';
 import 'package:jazam/app/widgets/rows.dart';
 import 'package:jazam/app/widgets/song_strip.dart';
 import 'package:jazam/core/chords.dart';
+import 'package:jazam/core/prepare_status.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'ui.dart';
@@ -63,10 +64,10 @@ void main() {
             PillButton('Primary', onPressed: () {}),
             PillButton('Outlined', kind: ButtonKind.outlined, onPressed: () {}),
             SegmentedSwitch(labels: const ['Capo 2', 'Sounding'], selected: 0, onSelected: (_) {}),
-            const StepRow(mark: StepMark.done, title: 'Done', detail: 'With a detail'),
-            const StepRow(mark: StepMark.running, title: 'Running'),
-            const StepRow(mark: StepMark.waiting, title: 'Waiting'),
-            const StepRow(mark: StepMark.skipped, title: 'Skipped'),
+            const StepRow(mark: Progress.done, title: 'Done', detail: 'With a detail'),
+            const StepRow(mark: Progress.running, title: 'Running'),
+            const StepRow(mark: Progress.waiting, title: 'Waiting'),
+            const StepRow(mark: Progress.skipped, title: 'Skipped'),
             RadioRow(title: 'On', detail: 'What it does', selected: true, onTap: () {}),
             SongStrip(segments: segments, duration: 60, height: 22, position: 25, overhang: 4),
             SongStrip(segments: segments, duration: 60, height: 22, shown: 0.5),

@@ -94,7 +94,6 @@ TextStyle archivo(
 /// The styles that more than one screen uses.
 abstract final class Styles {
   static final wordmark = archivo(34, line: 40, weight: 800, width: 118, spacing: -0.02);
-  static final songTitle = archivo(84, line: 74, weight: 800, width: 78, spacing: -0.02);
   static final listening = archivo(58, line: 58, weight: 800, width: 80, spacing: -0.015);
   static final button = archivo(17, weight: 700);
   static final body = archivo(17, line: 25);
