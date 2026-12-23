@@ -279,6 +279,17 @@ void main() {
     await fitsSmallAndLarge(tester, () => screen(song().$1, hearing: false, instrument: Instrument.guitar));
   });
 
+  testWidgets('sideways, the chord stays below the title under a tall status bar', (tester) async {
+    final (model, tracker, _) = song();
+    tracker.observe(19.1, 0);
+    for (final hearing in [true, false]) {
+      await show(tester, screen(model, hearing: hearing), size: const Size(952, 427), padding: const EdgeInsets.only(top: 52));
+      await settle(tester);
+      final title = tester.getRect(find.text('Stand By Me')), chord = tester.getRect(find.byKey(const Key('current-chord')));
+      expect(chord.top, greaterThan(title.bottom + 2));
+    }
+  });
+
   testWidgets('a note when no sheet fits', (tester) async {
     final (model, tracker, clock) = song(capo: null);
     var asked = 0;

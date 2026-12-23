@@ -385,7 +385,7 @@ class _PlayAlongState extends State<PlayAlong> {
                 curve: Curves.easeOut,
                 builder: (context, panel, buttons) {
                   final label = shownChord(_state.label);
-                  final room = high - top - 28 - 18 * shrink; // below the title
+                  final room = high - top - 40 - 18 * shrink; // below the title, also with an outline around
                   final tall = drawn != null && hasShape(label, drawn) ? math.min(236 * shrink, room) : 0.0;
                   final wide = screen.width - left - 2 - panel - (tall > 0 ? tall * diagramShape + 28 : 20);
                   final (size, width) = fitChord(label,

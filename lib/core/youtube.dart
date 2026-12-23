@@ -27,11 +27,11 @@ class YoutubeError implements Exception {
 
 String _firstLine(Object error) => error.toString().split('\n').first;
 
+bool _isOffline(Object error) => error is SocketException || error is TimeoutException || error is http.ClientException;
+
 /// No network or a busy server, rather than a video that cannot be had.
 bool _isLookupFailure(Object error) =>
-    error is SocketException ||
-    error is TimeoutException ||
-    error is http.ClientException ||
+    _isOffline(error) ||
     error is RequestLimitExceededException ||
     error is TransientFailureException;
 
@@ -69,8 +69,10 @@ class YoutubeProvider implements SongProvider {
       var title = id;
       try {
         title = (await _yt.videos.get(id)).title;
-      } catch (_) {
-        // The title is only for display and for finding a sheet when the song has no name yet.
+      } catch (error) {
+        // Without a network the download cannot work either. Otherwise the title is only for display
+        // and for finding a sheet when the song has no name yet.
+        if (_isOffline(error)) throw YoutubeError('YouTube could not be reached: ${_firstLine(error)}');
       }
       return _source(id, title);
     }
