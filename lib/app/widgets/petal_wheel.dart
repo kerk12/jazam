@@ -28,18 +28,19 @@ Path petalPath(int pitch, double radius) {
 
 /// Twelve petals around a hole of 128 parts in 350.
 class PetalWheel extends StatelessWidget {
-  const PetalWheel({super.key, required this.size, this.radii = markPetals, this.named = false, this.child});
+  const PetalWheel({super.key, required this.size, this.radii = markPetals, this.named = false, this.color, this.child});
 
   final double size;
   final List<double> radii; // in the 350 unit box, by pitch class
   final bool named; // writes the natural notes on their petals
+  final Color? color; // for all petals; without it each has its note's
   final Widget? child; // in the middle
 
   @override
   Widget build(BuildContext context) => SizedBox.square(
         dimension: size,
         child: CustomPaint(
-          painter: _WheelPainter(radii, named),
+          painter: _WheelPainter(radii, named, color),
           child: Center(
             child: SizedBox.square(dimension: size * 2 * _inner / _box, child: child),
           ),
@@ -48,15 +49,16 @@ class PetalWheel extends StatelessWidget {
 }
 
 class _WheelPainter extends CustomPainter {
-  const _WheelPainter(this.radii, this.named);
+  const _WheelPainter(this.radii, this.named, this.color);
   final List<double> radii;
   final bool named;
+  final Color? color;
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.scale(size.width / _box);
     for (var pitch = 0; pitch < 12; pitch++) {
-      canvas.drawPath(petalPath(pitch, radii[pitch]), Paint()..color = majorColors[pitch]);
+      canvas.drawPath(petalPath(pitch, radii[pitch]), Paint()..color = color ?? majorColors[pitch]);
       if (!named || pitches[pitch].length > 1) continue;
       final angle = (pitch * 30 - 90) * math.pi / 180;
       final text = TextPainter(
@@ -69,5 +71,5 @@ class _WheelPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_WheelPainter old) => old.radii != radii || old.named != named;
+  bool shouldRepaint(_WheelPainter old) => old.radii != radii || old.named != named || old.color != color;
 }

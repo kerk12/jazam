@@ -152,10 +152,10 @@ void mainLoopTest({List<ChordProvider> chordProviders = const [], required bool 
     await tester.tap(find.text('Listen'));
 
     final watch = Stopwatch()..start();
-    while (session.phase != Phase.live && session.error == null && watch.elapsed < const Duration(minutes: 4)) {
+    while (session.phase != Phase.live && session.failure == null && watch.elapsed < const Duration(minutes: 4)) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(session.error, isNull);
+    expect(session.failure, isNull);
     expect(session.phase, Phase.live, reason: 'still "${session.status}" after ${watch.elapsed}');
     expect(session.match!.title.toLowerCase(), contains('stand by me'));
     final prepared = session.song!;
@@ -231,10 +231,10 @@ void mainLoopTest({List<ChordProvider> chordProviders = const [], required bool 
     // The same recording from its link: nothing is known about the position until it is heard.
     session.start((artist: '', title: '', link: Uri.parse('https://youtu.be/$song'), file: null, sheetLink: null)).ignore();
     watch.reset();
-    while (session.phase != Phase.live && session.error == null && watch.elapsed < const Duration(minutes: 4)) {
+    while (session.phase != Phase.live && session.failure == null && watch.elapsed < const Duration(minutes: 4)) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(session.error, isNull);
+    expect(session.failure, isNull);
     expect(session.live!.state.known, isFalse);
     debugPrint('[jazam-test] from a link: "${session.song!.artist}" / "${session.song!.title}"');
     following.reset();

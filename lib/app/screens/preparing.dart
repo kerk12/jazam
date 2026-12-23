@@ -12,11 +12,41 @@ import '../widgets/song_strip.dart';
 
 typedef PrepareStep = ({Progress state, String title, String? detail});
 
+/// What came of looking for a chord sheet; null when nobody was asked.
+PrepareStep? _sheetStep(PrepareStatus status) {
+  final step = status.sheetStep, sheet = status.sheet;
+  if (step == null) return null;
+  return (
+    state: step,
+    title: switch (step) {
+      Progress.done => 'Chord sheet found',
+      Progress.skipped => 'No chord sheet found',
+      _ => 'Looking for a chord sheet',
+    },
+    detail: step == Progress.skipped
+        ? 'The chords come from the recording'
+        : [
+            ?status.sheetFrom,
+            if (sheet != null && sheet.credit.isNotEmpty) sheet.credit,
+            if (sheet != null && sheet.capo > 0) 'capo ${sheet.capo}',
+          ].join(', '),
+  );
+}
+
+/// How far a song came whose recording could not be had. [foundAfter] is null when the user
+/// named it, [message] what went wrong.
+List<PrepareStep> failedSteps(PrepareStatus status, {int? foundAfter, required String message, required bool found}) => [
+      if (foundAfter != null)
+        (state: Progress.done, title: 'Song recognised', detail: 'After $foundAfter second${foundAfter == 1 ? '' : 's'}'),
+      if (status.sheetStep == Progress.done || status.sheetStep == Progress.skipped) ?_sheetStep(status),
+      (state: Progress.failed, title: found ? 'Recording not downloaded' : 'No recording found', detail: message),
+    ];
+
 /// The steps in the order the screen lists them, in words.
 ///
 /// [joining] is false when nothing was heard yet: the song starts once the chords are there.
 List<PrepareStep> prepareSteps(PrepareStatus status, {bool joining = true}) {
-  final from = status.recordingFrom, share = status.downloaded, sheet = status.sheet, timeline = status.timeline;
+  final from = status.recordingFrom, share = status.downloaded, timeline = status.timeline;
   final sheetStep = status.sheetStep;
   // Until a lookup comes back empty, a sheet is what the chords will come from.
   final placing = sheetStep != null && sheetStep != Progress.skipped;
@@ -33,22 +63,7 @@ List<PrepareStep> prepareSteps(PrepareStatus status, {bool joining = true}) {
         _ => 'From $from, ${(100 * share).floor()}%',
       },
     ),
-    if (sheetStep != null)
-      (
-        state: sheetStep,
-        title: switch (sheetStep) {
-          Progress.done => 'Chord sheet found',
-          Progress.skipped => 'No chord sheet found',
-          _ => 'Looking for a chord sheet',
-        },
-        detail: sheetStep == Progress.skipped
-            ? 'The chords come from the recording'
-            : [
-                ?status.sheetFrom,
-                if (sheet != null && sheet.credit.isNotEmpty) sheet.credit,
-                if (sheet != null && sheet.capo > 0) 'capo ${sheet.capo}',
-              ].join(', '),
-      ),
+    ?_sheetStep(status),
     (
       state: status.beats,
       title: status.beats == Progress.done ? 'Beats and key found' : 'Finding the beats and the key',

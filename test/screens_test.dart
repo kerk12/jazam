@@ -7,6 +7,7 @@ import 'package:jazam/app/screens/preparing.dart';
 import 'package:jazam/app/screens/start.dart';
 import 'package:jazam/app/session.dart';
 import 'package:jazam/core/chords.dart';
+import 'package:jazam/core/failure.dart';
 import 'package:jazam/core/identify.dart';
 import 'package:jazam/core/live.dart';
 import 'package:jazam/core/prepare_status.dart';
@@ -32,6 +33,7 @@ class StubSession extends Session {
   @override
   Future<void> stop() async {
     stops++;
+    failure = null;
     go(Phase.idle);
   }
 }
@@ -63,11 +65,8 @@ void main() {
     await looksLike('start');
     await tester.tap(find.text('Listen'));
     expect(taps, 1);
-    expect(find.byKey(const Key('error')), findsNothing);
     expect(find.bySemanticsLabel('Listen to the room'), findsOneWidget);
-    await show(tester, StartScreen(onListen: () {}, onPick: () {}, error: 'Shazam did not recognise what is playing.'));
-    expect(find.byKey(const Key('error')), findsOneWidget);
-    await fitsSmallAndLarge(tester, () => StartScreen(onListen: () {}, onPick: () {}, error: 'Shazam did not recognise what is playing.'));
+    await fitsSmallAndLarge(tester, () => StartScreen(onListen: () {}, onPick: () {}));
   });
 
   testWidgets('listening', (tester) async {
@@ -235,6 +234,21 @@ void main() {
     session.go(Phase.idle);
     await settle();
     expect(find.byKey(const Key('chart-footer')), findsNothing);
+    expect(find.text('Listen'), findsOneWidget);
+  });
+
+  testWidgets('a failure has its own screen, and going back from it leads to the start', (tester) async {
+    final session = StubSession()..failure = const Failure(Trouble.noMatch, seconds: 54);
+    await showApp(tester, session);
+    expect(find.text('No match for this one'), findsOneWidget);
+    await tester.tap(find.text('Start from a file'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pick the recording'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('No match for this one'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     expect(find.text('Listen'), findsOneWidget);
   });
 

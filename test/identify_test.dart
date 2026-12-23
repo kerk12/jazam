@@ -67,6 +67,15 @@ void main() {
     expect(heard, ['listening 1', 'quiet 1', 'quiet 2', 'quiet 3']);
   });
 
+  test('gives up early when no try gets through', () async {
+    Never offline() => throw Exception('no network');
+    final (match, heard) = await run(FakeShazam([offline, offline, offline]));
+    expect(match, isNull);
+    expect(heard.last, 'failed 3');
+    final (later, _) = await run(FakeShazam([() => null, offline, offline, offline, song]));
+    expect(later!.attempts, 5);
+  });
+
   test('the status says what is going on', () {
     String status(Hearing hearing, int attempt) => listeningStatus(IdentifyProgress(hearing, attempt));
     expect(status(Hearing.listening, 1), 'Hearing the first few seconds');

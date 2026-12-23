@@ -47,7 +47,7 @@ void main() {
     test('nothing found', () async {
       final songs = FakeSongs('one', []);
       await expectLater(pipeline([songs]).prepare(heard),
-          throwsA(isA<SongUnavailable>().having((e) => e.message, 'message', contains('Artist Song'))));
+          throwsA(isA<SongNotFound>().having((e) => e.message, 'message', 'Not on Fake one')));
       expect(files('work'), isEmpty);
     });
 
@@ -75,7 +75,8 @@ void main() {
       expect(two.calls, isEmpty);
       final empty = FakeSongs('empty', []), broken = FakeSongs('broken', [], searchError: const SocketException('offline'));
       expect((await pipeline([empty, broken, two]).prepare(heard)).track.id, 'two-b1');
-      await expectLater(pipeline([broken, empty]).prepare(heard), throwsA(isA<SocketException>()));
+      await expectLater(pipeline([broken, empty]).prepare(heard),
+          throwsA(isA<LookupFailed>().having((e) => e.who, 'who', 'Fake broken').having((e) => e.cause, 'cause', isA<SocketException>())));
     });
 
     test('a link from the user goes to the provider that accepts it and is never swapped', () async {

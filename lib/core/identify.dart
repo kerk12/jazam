@@ -68,8 +68,8 @@ class IdentifyProgress {
   String toString() => '${hearing.name}, attempt $attempt${problem == null ? '' : ': $problem'}';
 }
 
-/// Listen through [capture] until Shazam names the song. Null after [attempts] tries, or when
-/// [cancelled] turns true.
+/// Listen through [capture] until Shazam names the song. Null after [attempts] tries, when
+/// every try so far failed to get through, or when [cancelled] turns true.
 Future<SongMatch?> identify(
   MicCapture capture, {
   void Function(IdentifyProgress progress)? onProgress,
@@ -84,6 +84,7 @@ Future<SongMatch?> identify(
   final shazam = client ?? ShazamClient();
   final start = capture.totalFrames;
   final sr = capture.sampleRate;
+  var failed = 0;
   try {
     report(Hearing.listening, 1);
     for (var attempt = 1; attempt <= attempts; attempt++) {
@@ -112,6 +113,7 @@ Future<SongMatch?> identify(
       } catch (error) {
         // network trouble or an answer that cannot be read: try again
         report(Hearing.failed, attempt, error);
+        if (++failed == attempt && attempt >= schedule.length) return null; // nothing got through, ever
         continue;
       }
       if (track == null) {

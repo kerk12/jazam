@@ -52,6 +52,8 @@ class YoutubeProvider implements SongProvider {
   @override
   void close() => _yt.close();
 
+  static const _refused = 'YouTube refused this video';
+
   @override
   bool accepts(Uri link) => _hostRe.hasMatch(link.host.toLowerCase()) && videoId('$link') != null;
 
@@ -97,7 +99,7 @@ class YoutubeProvider implements SongProvider {
       manifest = await _yt.videos.streams.getManifest(id, ytClients: _clients);
     } catch (error) {
       final message = 'YouTube gave no streams for $id: ${_firstLine(error)}';
-      throw _isLookupFailure(error) ? YoutubeError(message) : SongUnavailable(message);
+      throw _isLookupFailure(error) ? YoutubeError(message) : SongUnavailable(_refused, detail: message);
     }
     // AAC in mp4 first (every phone decodes it), best bitrate first; then anything with audio.
     int byBitrate(StreamInfo a, StreamInfo b) => b.bitrate.bitsPerSecond.compareTo(a.bitrate.bitsPerSecond);
@@ -107,7 +109,7 @@ class YoutubeProvider implements SongProvider {
       ...audio.where((s) => s.container.name != 'mp4'),
       ...manifest.muxed.toList()..sort(byBitrate),
     ];
-    if (candidates.isEmpty) throw SongUnavailable('YouTube lists no audio for $id');
+    if (candidates.isEmpty) throw SongUnavailable(_refused, detail: 'YouTube lists no audio for $id');
     final failures = <String>[];
     var offline = false;
     for (final info in candidates) {
@@ -136,6 +138,6 @@ class YoutubeProvider implements SongProvider {
       if (file.existsSync()) await file.delete();
       if (cancelled?.call() ?? false) throw const YoutubeError('The download was cancelled');
     }
-    throw offline ? YoutubeError(failures.join('; ')) : SongUnavailable(failures.join('; '));
+    throw offline ? YoutubeError(failures.join('; ')) : SongUnavailable(_refused, detail: failures.join('; '));
   }
 }

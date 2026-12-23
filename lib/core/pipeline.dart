@@ -38,6 +38,28 @@ class Track {
   final SongSource? source;
 }
 
+/// No provider has a recording of the song.
+class SongNotFound extends SongUnavailable {
+  const SongNotFound(super.message);
+}
+
+/// Looking for the recording or fetching it did not get through to [who].
+class LookupFailed implements Exception {
+  const LookupFailed(this.who, this.cause);
+  final String who;
+  final Object cause;
+  @override
+  String toString() => '$who could not be reached: $cause';
+}
+
+/// The phone cannot decode the recording.
+class UnreadableAudio implements Exception {
+  const UnreadableAudio(this.cause);
+  final Object cause;
+  @override
+  String toString() => 'The audio cannot be read: $cause';
+}
+
 /// A sheet the user asked for cannot be used. [message] says why, for the screen.
 class SheetRejected implements Exception {
   const SheetRejected(this.message);
@@ -295,18 +317,24 @@ class SongPipeline {
   int? Function(String recordingId)? beatsPerBar; // what the user set for a recording
   final SongStore songs;
 
+  /// Recordings that could not be had, by [SongSource.id], since the app started.
+  final Set<String> refused = {};
+
+  final Map<String, String> _taken = {}; // where the user's files went, for another try
+
   Directory get _workDir => Directory('$cacheDir/work');
 
-  /// [prepare] for a song Shazam named.
+  /// [prepare] for a song Shazam named, without the recordings in [skip].
   Future<PreparedSong> prepareMatch(
     SongMatch match, {
+    Set<String> skip = const {},
     void Function(PrepareStatus status)? onProgress,
     void Function(String stage)? onStage,
     void Function(String line)? onNote,
     bool Function()? cancelled,
   }) =>
       prepare(
-        SongRequest(artist: match.artist, title: match.title),
+        SongRequest(artist: match.artist, title: match.title, skip: skip),
         songKey: match.key,
         hint: match.link,
         onProgress: onProgress,
@@ -399,9 +427,10 @@ class SongPipeline {
         final name = file.split(RegExp(r'[\\/]')).last;
         final stem = name.contains('.') ? name.substring(0, name.lastIndexOf('.')) : name;
         progress(status.copyWith(recording: Progress.running));
-        final id = 'file-${await Isolate.run(_hashJob(file))}';
+        final path = _taken[file] ?? file;
+        final id = 'file-${await Isolate.run(_hashJob(path))}';
         check();
-        track = Track(id: id, path: takeFile ? await _takeFile(file, id) : file, title: stem);
+        track = Track(id: id, path: takeFile ? _taken[file] = await _takeFile(path, id) : path, title: stem);
         startSheet(track.id, track.title);
       } else {
         stage('Finding the recording');
@@ -425,6 +454,7 @@ class SongPipeline {
             });
           } on SongUnavailable catch (problem) {
             check(); // stopping a download may look like a failure
+            refused.add(source.id);
             if (retried || request.link != null) rethrow;
             onNote?.call('${provider.name} cannot give "${source.title}" ($problem); looking for another');
             final (SongProvider, SongSource) next;
@@ -438,9 +468,9 @@ class SongPipeline {
               throw problem; // says more than "nothing else was found"
             }
             (provider, source) = next;
-          } catch (_) {
+          } catch (problem) {
             check();
-            rethrow;
+            throw LookupFailed(provider.name, problem);
           }
         }
         track = got;
@@ -453,7 +483,12 @@ class SongPipeline {
       if (!track.path.toLowerCase().endsWith('.wav')) {
         stage('Decoding audio');
         wavPath = '${work.path}/decoded.wav'; // large, and quick to make again
-        await decodeToWav(track.path, wavPath);
+        try {
+          await decodeToWav(track.path, wavPath);
+        } catch (problem) {
+          check();
+          throw UnreadableAudio(problem);
+        }
       }
       lap('decode');
 
@@ -549,13 +584,18 @@ class SongPipeline {
   // ---------------------------------------------------------------------- recordings
 
   Future<(SongProvider, SongSource)> _findSong(SongRequest request, {String? songKey, Uri? hint}) async {
-    if (songProviders.isEmpty) throw const SongUnavailable('This version of the app can only use audio files.');
+    if (songProviders.isEmpty) throw const SongNotFound('This version of the app only uses audio files');
     final link = request.link;
     if (link != null) {
       final provider = _accepting(link);
-      if (provider == null) throw SongUnavailable('$link is not a link to a recording this app can use.');
-      final source = await provider.find(request);
-      if (source == null) throw SongUnavailable('There is no recording at $link.');
+      if (provider == null) throw const SongNotFound('This is not a link to a recording');
+      final SongSource? source;
+      try {
+        source = await provider.find(request);
+      } catch (problem) {
+        throw LookupFailed(provider.name, problem);
+      }
+      if (source == null) throw SongNotFound('There is no recording at this link');
       return (provider, source);
     }
 
@@ -582,17 +622,17 @@ class SongPipeline {
 
   /// The first provider that finds the song. A provider that fails does not stop the next one.
   Future<(SongProvider, SongSource)> _search(SongRequest request) async {
-    (Object, StackTrace)? failure;
+    LookupFailed? failure;
     for (final provider in songProviders) {
       try {
         final source = await provider.find(request);
         if (source != null) return (provider, source);
-      } catch (error, trace) {
-        failure ??= (error, trace);
+      } catch (problem) {
+        failure ??= LookupFailed(provider.name, problem);
       }
     }
-    if (failure != null) Error.throwWithStackTrace(failure.$1, failure.$2);
-    throw SongUnavailable('No recording of "${'${request.artist} ${request.title}'.trim()}" was found.');
+    if (failure != null) throw failure;
+    throw SongNotFound('Not on ${[for (final provider in songProviders) provider.name].join(' or ')}');
   }
 
   /// The audio of [source], from the cache when it was downloaded before. A file enters the

@@ -209,7 +209,7 @@ class MySongs implements SongProvider {
 - `find` only looks the song up. `download` fetches it, and is skipped when the app already has the file.
 - A `SongSource` id must always mean the same recording, and must be safe as a file name.
 - Never return an id that is in `request.skip`. The app adds the ones that could not be downloaded.
-- Throw `SongUnavailable` for "not this recording, but another may work". The app then looks for one other recording, unless the user gave a link. Throw anything else when the lookup or the network failed.
+- Throw `SongUnavailable` for "not this recording, but another may work". Its message is shown to the user, and `detail` goes to the log. The app then looks for one other recording, unless the user gave a link. Throw anything else when the lookup or the network failed.
 - Write only inside `folder`. The app moves the finished file into its cache and clears the rest.
 - Any format the phone can decode will do. AAC in MP4 (`.m4a`) is the safest.
 - Check `cancelled` while downloading, and stop when it turns true.

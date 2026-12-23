@@ -8,7 +8,7 @@ Three rules hold throughout:
 2. **The app is complete without a provider.** It then works the chords out from the recording. Every screen has to make sense in that build.
 3. **Recordings come through `SongProvider`.** The YouTube provider ships with the app for now. Only `lib/main.dart` names it, so it can move out later without touching the rest.
 
-Status: batches 1 to 12 are done. Next is batch 13.
+Status: batches 1 to 13 are done. Next is batch 14.
 
 ## Chord providers
 
@@ -152,8 +152,9 @@ class SongSource {
 }
 
 class SongUnavailable implements Exception {
-  const SongUnavailable(this.message);
+  const SongUnavailable(this.message, {this.detail = ''});
   final String message; // shown on Download failed
+  final String detail; // for the log
 }
 ```
 
@@ -183,7 +184,7 @@ The audio file can be any format the phone can decode. The provider picks the fo
 | Start from a link or file | "YouTube link", or "Song link" with several providers | link field hidden |
 | Download failed | the message from `SongUnavailable`; "Find another upload" | "Use my own file" only |
 
-Without a song provider, listening still names the song. The app then goes to the file screen with artist and song filled in.
+Without a song provider, listening still names the song. Download failed then offers "Use my own file", with artist and song filled in.
 
 ## Design reference
 
@@ -323,7 +324,6 @@ Tests: the fill for all 24 triads, `A7sus4`, `F#m7`, `G/B`, `Bdim` and `N`. Gold
 - **Listening:** a seconds count in the wheel, a status line, three bars for the tries (5, 3 and 4 parts wide) and Stop. Copy: "Only a fingerprint of the sound is sent to name the song. The audio stays on your phone."
 - `identify()` reports `IdentifyProgress`: what it is doing and on which attempt. `listeningStatus` writes the words. The seconds come from the audio in `MicCapture`, so they go on during a lookup.
 - The petals follow the room: `lib/core/room_pitches.dart` gives 12 pitch-class levels from the newest half second, 8 times a second. Outer radius runs from 70 to 172.
-- Until batch 13, Start shows why the last run failed as a line of text.
 - The mockup ends at 12 seconds, but `identify()` goes on to 54. After the third try the three bars stay full, and the status reads "Still listening".
 - The run log leaves the screen. `Session.log` stays for `debugPrint` and the integration test.
 
@@ -455,9 +455,9 @@ Tests: both sizes at each beat count, and a turn of the phone in the middle of a
 
 Tests: every combination of fields, a bad link, and a lock without a first anchor.
 
-### Batch 13: When something goes wrong
+### Batch 13: When something goes wrong (done)
 
-`Session.error` becomes a typed failure, and each has its own screen.
+`lib/core/failure.dart` types what went wrong, and `lib/app/screens/failures.dart` has a screen for each.
 
 | Screen | When | Actions |
 |---|---|---|
@@ -471,7 +471,10 @@ Tests: every combination of fields, a bad link, and a lock without a first ancho
 - "Find another upload" searches again, with the recordings that failed in `SongRequest.skip`. The app already tries one search by itself first.
 - Download failed says "to time the sheet and follow the room" with a sheet, else "to work out the chords and follow the room".
 - "No sheet fits this recording. These chords were worked out from the sound." shows only when a provider was asked. A user who chose the recording sees no note.
-- No network at all needs its own wording. The mockups do not cover it.
+- The mockups do not cover these, so they use the layout of "No match": "No connection" when nobody could be reached, "Nothing to hear" when the room was silent, and "Something went wrong" for the rest.
+- `identify()` stops after the third try when none got through, instead of after 54 seconds.
+- A retry keeps the place in the song that Shazam gave.
+- The note about the sheet shows upright only. On a music stand there is no room for it.
 
 Tests: each failure leads to its screen, and each action to the right place.
 

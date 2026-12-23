@@ -5,6 +5,7 @@ import '../core/chord_provider.dart';
 import '../core/song_provider.dart';
 import 'screens/chart.dart';
 import 'screens/chord_settings.dart';
+import 'screens/failures.dart';
 import 'screens/listening.dart';
 import 'screens/pick_recording.dart';
 import 'screens/play_along.dart';
@@ -25,7 +26,7 @@ class Home extends StatefulWidget {
   State<Home> createState() => _HomeState();
 }
 
-class _HomeState extends State<Home> {
+class _HomeState extends State<Home> with WidgetsBindingObserver {
   late final Session session = widget.session ??
       Session(chordProviders: widget.chordProviders, songProviders: widget.songProviders);
 
@@ -36,7 +37,13 @@ class _HomeState extends State<Home> {
   void initState() {
     super.initState();
     session.addListener(_followPhase);
+    WidgetsBinding.instance.addObserver(this);
     if (widget.session == null) session.open();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) session.resumed();
   }
 
   /// The screens opened from here belong to the phase they were opened in.
@@ -105,6 +112,7 @@ class _HomeState extends State<Home> {
   @override
   void dispose() {
     session.removeListener(_followPhase);
+    WidgetsBinding.instance.removeObserver(this);
     _fixing.dispose();
     if (widget.session == null) session.dispose();
     super.dispose();
@@ -114,7 +122,7 @@ class _HomeState extends State<Home> {
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: session,
         builder: (context, _) => PopScope(
-          canPop: session.phase == Phase.idle,
+          canPop: session.phase == Phase.idle && session.failure == null,
           onPopInvokedWithResult: (popped, _) {
             if (popped) return;
             if (session.phase == Phase.live && _fixing.value) {
@@ -136,13 +144,25 @@ class _HomeState extends State<Home> {
   }
 
   Widget _screen() {
-    final live = session.live;
+    final live = session.live, failure = session.failure;
+    final title = session.match?.title ?? session.preparing.title, artist = session.match?.artist ?? session.preparing.artist;
     return switch (session.phase) {
+      Phase.idle when failure != null => FailureScreen(
+          failure: failure,
+          links: session.songProviders.isNotEmpty,
+          title: title,
+          artist: artist,
+          foundAfter: session.foundAfter,
+          status: session.preparing,
+          onMicrophone: session.turnOnMicrophone,
+          onAgain: session.tryAgain,
+          onAnother: () => session.tryAgain(another: true),
+          onPick: () => _openPick(artist: artist, title: title),
+        ),
       Phase.idle => StartScreen(
           onListen: session.listen,
           onPick: _openPick,
           links: session.songProviders.isNotEmpty,
-          error: session.error,
         ),
       Phase.listening => ListeningScreen(
           progress: session.hearing,
@@ -160,13 +180,14 @@ class _HomeState extends State<Home> {
           onBack: _leave,
           onChart: _openChart,
           onSounding: session.showSounding,
+          onChooseSheet: session.lacksSheet ? _openChordSettings : null,
           instrument: session.settings.diagrams,
           diagrams: session.settings.diagramsShown,
           onDiagrams: session.showDiagrams,
         ),
       _ => PreparingScreen(
-          title: session.match?.title ?? session.preparing.title,
-          artist: session.match?.artist ?? session.preparing.artist,
+          title: title,
+          artist: artist,
           foundAfter: session.foundAfter,
           status: session.preparing,
           position: () => session.songPosition,

@@ -56,6 +56,7 @@ class StepRow extends StatelessWidget {
             Progress.running => 'Under way',
             Progress.done => 'Done',
             Progress.skipped => 'Skipped',
+            Progress.failed => 'Failed',
           },
           child: _MarkedRow(
             mark: CustomPaint(painter: _MarkPainter(mark)),
@@ -119,6 +120,10 @@ class _MarkPainter extends CustomPainter {
       case Progress.skipped:
         ring(Shades.outline, 2);
         line(const [Offset(-5, 0), Offset(5, 0)], Shades.secondary);
+      case Progress.failed:
+        canvas.drawCircle(centre, radius, Paint()..color = problemColor);
+        line(const [Offset(-4.5, -4.5), Offset(4.5, 4.5)], Shades.background);
+        line(const [Offset(4.5, -4.5), Offset(-4.5, 4.5)], Shades.background);
     }
   }
 

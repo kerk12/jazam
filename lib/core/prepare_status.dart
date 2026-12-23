@@ -6,7 +6,7 @@ import 'sheet.dart';
 import 'timeline.dart';
 
 /// Where one step is.
-enum Progress { waiting, running, done, skipped }
+enum Progress { waiting, running, done, skipped, failed }
 
 /// One look at the steps. The recording and the sheet are fetched side by side, so either can
 /// be done first.

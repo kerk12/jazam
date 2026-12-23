@@ -7,6 +7,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../core/capture.dart';
 import '../core/chord_provider.dart';
 import '../core/chords.dart';
+import '../core/failure.dart';
 import '../core/identify.dart';
 import '../core/live.dart';
 import '../core/pipeline.dart';
@@ -14,6 +15,7 @@ import '../core/prepare_status.dart';
 import '../core/room_pitches.dart';
 import '../core/settings.dart';
 import '../core/shapes.dart';
+import '../core/shazam.dart';
 import '../core/song_provider.dart';
 import '../core/tracker.dart';
 import 'decode.dart';
@@ -35,6 +37,7 @@ class Session extends ChangeNotifier {
     Settings? settings,
     this._pipeline,
     this.pickFile = pickAudioFile,
+    this.shazam,
   })  : mic = microphone ?? Microphone(),
         settings = settings ?? Settings();
 
@@ -44,6 +47,8 @@ class Session extends ChangeNotifier {
 
   /// Lets the user choose an audio file, and gives the path of a copy of it.
   final Future<String?> Function() pickFile;
+
+  final ShazamClient? shazam; // for tests
 
   Settings settings;
   Future<void>? _opening;
@@ -60,7 +65,8 @@ class Session extends ChangeNotifier {
 
   Phase phase = Phase.idle;
   String status = '';
-  String? error;
+  Failure? failure; // why the last run ended; set only while idle
+  Pick? _pick; // what the last run was started from; null for one that listened
 
   /// What happened and how long it took: the feasibility numbers.
   final List<String> log = [];
@@ -143,7 +149,8 @@ class Session extends ChangeNotifier {
   /// Forgets the song before, for a run that starts with [first].
   void _begin(Phase first) {
     phase = first;
-    error = null;
+    failure = null;
+    _pick = null;
     match = null;
     foundAfter = null;
     preparing = const PrepareStatus();
@@ -168,46 +175,52 @@ class Session extends ChangeNotifier {
       _capture = capture;
       await _keepAwake(true);
 
+      final seen = <Hearing>{};
       final found = await identify(capture, onProgress: (progress) {
         if (stale()) return;
+        seen.add(progress.hearing);
         hearing = progress;
         if (progress.problem != null) _note('Shazam lookup failed: ${progress.problem}');
         _status('$progress');
-      }, cancelled: stale);
+      }, client: shazam, cancelled: stale);
       if (stale()) return;
-      if (found == null) {
-        await _fail('Shazam did not recognise what is playing.');
-        return;
-      }
+      if (found == null) return await _fail(Failure.notNamed(seen, heard.round()));
       match = found;
       foundAfter = total.elapsed.inSeconds;
       _note('Identified after ${_seconds(total)}: ${found.artist} - ${found.title} '
           '(attempt ${found.attempts}, ${found.window.toStringAsFixed(0)} s of audio, lookup ${found.lookupMs} ms, '
           'at ${fmtTime(found.offset)} in the song)');
-
       phase = Phase.preparing;
-      final prepared = await _prepare(stale, (pipeline) => pipeline.prepareMatch(found,
-          onStage: _status, onNote: _note, cancelled: stale, onProgress: _progress));
-      if (prepared == null) return;
-      final tracker = SyncTracker()
-        ..setAnchor(found.offset, at: found.at, source: 'shazam', heardAt: found.at + found.window);
-      final loop = SyncLoop(capture, prepared.index!, tracker);
+      await _join(found, capture, stale);
+      if (!stale()) _note('Chords on screen ${_seconds(total)} after pressing Listen');
+    } catch (problem) {
+      if (!stale()) await _failBy(problem);
+    }
+  }
+
+  /// Gets the song Shazam named, without the recordings in [skip], and joins it where it is.
+  Future<void> _join(SongMatch found, MicCapture? capture, bool Function() stale, {Set<String> skip = const {}}) async {
+    final prepared = await _prepare(stale, (pipeline) => pipeline.prepareMatch(found,
+        skip: skip, onStage: _status, onNote: _note, cancelled: stale, onProgress: _progress));
+    if (prepared == null) return;
+    final tracker = SyncTracker()
+      ..setAnchor(found.offset, at: found.at, source: 'shazam', heardAt: found.at + found.window);
+    final loop = capture == null ? null : SyncLoop(capture, prepared.index!, tracker);
+    if (loop != null) {
       loop.prime();
       _note('First sync: ${loop.lastResult}, ${loop.lastMatch?.votes ?? 0} votes, '
           'match took ${loop.lastStepMicros ~/ 1000} ms');
-      _follow(prepared, tracker, loop);
-      _note('Chords on screen ${_seconds(total)} after pressing Listen');
-    } catch (problem) {
-      if (!stale()) await _fail('$problem');
     }
+    _follow(prepared, tracker, loop);
   }
 
   /// Gets the chords of a recording the user chose. The song in the room has not been heard, so
   /// Play along waits for it, or for the user to set the timing by hand.
-  Future<void> start(Pick pick) async {
+  Future<void> start(Pick pick, {Set<String> skip = const {}}) async {
     final run = ++_run;
     bool stale() => run != _run;
     _begin(Phase.preparing);
+    _pick = pick;
     preparing = PrepareStatus(artist: pick.artist, title: pick.title);
     _status('Getting the recording');
     try {
@@ -219,7 +232,7 @@ class Session extends ChangeNotifier {
       final sheetLink = pick.sheetLink;
       if (sheetLink != null) _useSourceOf(sheetLink);
       final prepared = await _prepare(stale, (pipeline) => pipeline.prepare(
-            SongRequest(artist: pick.artist, title: pick.title, link: pick.link),
+            SongRequest(artist: pick.artist, title: pick.title, link: pick.link, skip: skip),
             file: pick.file,
             takeFile: true,
             sheetLink: sheetLink,
@@ -229,22 +242,73 @@ class Session extends ChangeNotifier {
             onProgress: _progress,
           ));
       if (prepared == null) return;
+      final capture = await _openMicrophone(stale);
+      if (stale()) return;
       final tracker = SyncTracker();
-      SyncLoop? loop;
-      try {
-        final capture = await mic.start();
-        if (stale()) return;
-        _capture = capture;
-        loop = SyncLoop(capture, prepared.index!, tracker);
-      } catch (problem) {
-        if (stale()) return;
-        microphoneOn = false;
-        _note('No microphone: $problem');
-      }
-      _follow(prepared, tracker, loop);
+      _follow(prepared, tracker, capture == null ? null : SyncLoop(capture, prepared.index!, tracker));
     } catch (problem) {
-      if (!stale()) await _fail('$problem');
+      if (!stale()) await _failBy(problem);
     }
+  }
+
+  /// The microphone, or null when it cannot be used: the chords are there all the same.
+  Future<MicCapture?> _openMicrophone(bool Function() stale) async {
+    try {
+      final capture = await mic.start();
+      if (!stale()) _capture = capture;
+      return capture;
+    } catch (problem) {
+      if (stale()) return null;
+      microphoneOn = false;
+      _note('No microphone: $problem');
+      return null;
+    }
+  }
+
+  // ------------------------------------------------------------------ after a failure
+
+  /// Does again what failed. With [another], without the recordings that could not be had. The
+  /// song keeps the place Shazam gave it.
+  Future<void> tryAgain({bool another = false}) async {
+    final match = this.match, pick = _pick, after = foundAfter;
+    final skip = another ? {...?_pipeline?.refused} : const <String>{};
+    if (match == null && pick == null) return listen();
+    if (match == null) {
+      final names = preparing;
+      return start(another ? (artist: names.artist, title: names.title, link: null, file: null, sheetLink: pick!.sheetLink) : pick!,
+          skip: skip);
+    }
+    final run = ++_run;
+    bool stale() => run != _run;
+    _begin(Phase.preparing);
+    this.match = match;
+    foundAfter = after;
+    _status('Trying again');
+    try {
+      await _keepAwake(true);
+      final capture = await _openMicrophone(stale);
+      if (!stale()) await _join(match, capture, stale, skip: skip);
+    } catch (problem) {
+      if (!stale()) await _failBy(problem);
+    }
+  }
+
+  bool _inSettings = false; // the user was sent there for the microphone
+
+  /// Asks for the microphone, or opens Android's settings once Android no longer asks.
+  Future<void> turnOnMicrophone() async {
+    final asked = await mic.asks();
+    if (await mic.ask()) return listen();
+    if (asked || await mic.asks()) return; // the user has just said no
+    _inSettings = true;
+    await mic.openSettings();
+  }
+
+  /// The app is in front again.
+  Future<void> resumed() async {
+    if (!_inSettings) return;
+    _inSettings = false;
+    if (failure?.trouble == Trouble.microphone && await mic.allowed()) await listen();
   }
 
   void _progress(PrepareStatus status) {
@@ -288,6 +352,9 @@ class Session extends ChangeNotifier {
 
   /// Where chords come from: null for the recording itself.
   ChordProvider? get chordProvider => chordProviderFor(chordProviders, settings.chordSource);
+
+  /// A provider was asked, and the song still has only the chords worked out from its sound.
+  bool get lacksSheet => chordProvider != null && !(song?.chords.fromSheet ?? true);
 
   /// The chords of the song are being placed anew.
   bool placing = false;
@@ -409,9 +476,14 @@ class Session extends ChangeNotifier {
     }
   }
 
-  Future<void> _fail(String message) async {
+  Future<void> _failBy(Object problem) {
+    _note('Failed: $problem');
+    return _fail(Failure.of(problem));
+  }
+
+  Future<void> _fail(Failure why) async {
     await _release();
-    error = message;
+    failure = why;
     phase = Phase.idle;
     status = '';
     notifyListeners();
@@ -444,6 +516,7 @@ class Session extends ChangeNotifier {
     _run++;
     await _release();
     live = null;
+    failure = null;
     phase = Phase.idle;
     status = '';
     notifyListeners();

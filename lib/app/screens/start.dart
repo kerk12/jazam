@@ -15,16 +15,14 @@ double wheelSize(BuildContext context) {
 
 /// The start: one thing to do.
 class StartScreen extends StatelessWidget {
-  const StartScreen({super.key, required this.onListen, required this.onPick, this.links = true, this.error});
+  const StartScreen({super.key, required this.onListen, required this.onPick, this.links = true});
 
   final VoidCallback onListen, onPick;
   final bool links; // whether the app can use links to songs
-  final String? error; // why the last run ended, until each failure has its own screen
 
   @override
   Widget build(BuildContext context) {
     final size = wheelSize(context), disc = size * 128 / 382;
-    final error = this.error;
     return FillOrScroll(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
@@ -60,15 +58,8 @@ class StartScreen extends StatelessWidget {
       ),
       Padding(
         padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
-        child: Column(spacing: 16, children: [
-          if (error != null)
-            Semantics(
-              liveRegion: true,
-              child: Text(error, key: const Key('error'), textAlign: TextAlign.center, style: archivo(17, line: 25, weight: 700)),
-            ),
-          Text('Play a song near your phone. Get its chords, in time with the music.',
-              textAlign: TextAlign.center, style: archivo(19, line: 27)),
-        ]),
+        child: Text('Play a song near your phone. Get its chords, in time with the music.',
+            textAlign: TextAlign.center, style: archivo(19, line: 27)),
       ),
       const Spacer(),
       Padding(

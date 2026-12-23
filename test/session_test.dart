@@ -69,7 +69,7 @@ void main() {
       final names = <String>{};
       it.addListener(() => names.add('${it.preparing.artist}/${it.preparing.title}'));
       await it.start((artist: '', title: '', link: Uri.parse('https://one.example/a7'), file: null, sheetLink: null));
-      expect((it.phase, it.error, it.microphoneOn), (Phase.live, null, true));
+      expect((it.phase, it.failure, it.microphoneOn), (Phase.live, null, true));
       expect(names, {'/', 'Linked/Song'});
       expect((it.song!.artist, it.song!.title, it.song!.track.id), ('Linked', 'Song', 'one-a7'));
       expect((it.live!.state.known, it.live!.player.playing, it.tracker!.position()), (false, false, null));

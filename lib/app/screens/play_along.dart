@@ -49,6 +49,7 @@ class PlayAlong extends StatefulWidget {
     required this.fixing,
     required this.onChart,
     required this.onSounding,
+    this.onChooseSheet,
     this.instrument,
     this.diagrams = false,
     this.onDiagrams,
@@ -60,6 +61,7 @@ class PlayAlong extends StatefulWidget {
   final String title, artist;
   final VoidCallback onBack, onChart;
   final ValueChanged<bool> onSounding; // show the chords as they sound, or as written
+  final VoidCallback? onChooseSheet; // when a sheet was looked for and none fits
   final Instrument? instrument; // of the chord diagrams; null when they are off in the settings
   final bool diagrams; // whether they show at the moment
   final ValueChanged<bool>? onDiagrams;
@@ -218,8 +220,13 @@ class _PlayAlongState extends State<PlayAlong> {
     final shrink = math.min(1.0, area.height / _designHeight);
     final top = MediaQuery.paddingOf(context).top + 8, lost = _lost;
     final letters = lost ? Shades.text : now.letters;
-    final newsLines = _state.known ? 1 : 2;
-    final note = lost ? 12 + newsLines * MediaQuery.textScalerOf(context).scale(18) : 0.0;
+    final newsLines = lost && _state.known ? 1 : 2;
+    final news = lost
+        ? _news
+        : widget.onChooseSheet == null
+            ? null
+            : 'No sheet fits this recording.\nThese chords were worked out from the sound.';
+    final note = news == null ? 0.0 : 12 + newsLines * MediaQuery.textScalerOf(context).scale(18);
     return ClipRect(
       child: ColoredBox(
         color: lost ? Shades.background : now.fill,
@@ -256,13 +263,13 @@ class _PlayAlongState extends State<PlayAlong> {
                       height: tall, ink: letters, paper: lost ? Shades.background : now.fill),
                 ),
               if (next != null) Positioned(left: 0, right: 0, bottom: 0, height: panel, child: _next(next, panel, shrink, area.width)),
-              if (lost)
+              if (news != null)
                 Positioned(
                   left: 20,
                   right: 20,
                   top: top + 44 + 10,
-                  child: Text(_news,
-                      maxLines: newsLines, overflow: TextOverflow.ellipsis, style: archivo(15, line: 20, weight: 600)),
+                  child: Text(news,
+                      maxLines: newsLines, overflow: TextOverflow.ellipsis, style: archivo(15, line: 20, weight: 600, color: letters)),
                 ),
               header!,
             ]);
@@ -577,13 +584,15 @@ class _PlayAlongState extends State<PlayAlong> {
   }
 
   Widget _controls() {
-    final instrument = widget.instrument;
+    final instrument = widget.instrument, choose = widget.onChooseSheet;
     // A bass has no capo, so there is nothing to switch between.
     final sets = model.hasSecondSet && instrument != Instrument.bass;
     final chart = PillButton('Chart', kind: ButtonKind.outlined, height: 50, fontSize: 14, padding: 18, onPressed: widget.onChart);
     return Row(spacing: 8, children: [
       if (_lost)
         Expanded(child: PillButton('Set the timing by hand', height: 50, fontSize: 15, onPressed: _fix))
+      else if (choose != null)
+        Expanded(child: PillButton('Choose a chord sheet', height: 50, fontSize: 15, onPressed: choose))
       else if (sets)
         Expanded(
           child: SegmentedSwitch(
@@ -594,7 +603,7 @@ class _PlayAlongState extends State<PlayAlong> {
         ),
       if (instrument != null)
         DiagramButton(on: widget.diagrams, onPressed: () => widget.onDiagrams?.call(!widget.diagrams)),
-      if (_lost || sets) chart else Expanded(child: chart),
+      if (_lost || sets || choose != null) chart else Expanded(child: chart),
     ]);
   }
 }

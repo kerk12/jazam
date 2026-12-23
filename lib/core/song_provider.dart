@@ -45,8 +45,9 @@ class SongSource {
 
 /// This recording cannot be had, but another one may work.
 class SongUnavailable implements Exception {
-  const SongUnavailable(this.message);
+  const SongUnavailable(this.message, {this.detail = ''});
   final String message; // shown to the user
+  final String detail; // for the log
   @override
-  String toString() => message;
+  String toString() => detail.isEmpty ? message : '$message ($detail)';
 }

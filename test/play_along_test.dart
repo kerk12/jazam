@@ -21,7 +21,7 @@ void main() {
   }
 
   PlayAlong screen(LiveModel model,
-          {VoidCallback? onBack, ValueNotifier<bool>? fixing, bool? strong, Instrument? instrument, bool diagrams = true, ValueChanged<bool>? onDiagrams, bool hearing = true}) =>
+          {VoidCallback? onBack, ValueNotifier<bool>? fixing, bool? strong, Instrument? instrument, bool diagrams = true, ValueChanged<bool>? onDiagrams, bool hearing = true, VoidCallback? onChooseSheet}) =>
       PlayAlong(
         model: model,
         title: 'Stand By Me',
@@ -34,6 +34,7 @@ void main() {
         instrument: instrument,
         diagrams: diagrams,
         hearing: hearing,
+        onChooseSheet: onChooseSheet,
         onDiagrams: onDiagrams,
       );
 
@@ -276,6 +277,23 @@ void main() {
 
     await fitsSmallAndLarge(tester, () => screen(song().$1));
     await fitsSmallAndLarge(tester, () => screen(song().$1, hearing: false, instrument: Instrument.guitar));
+  });
+
+  testWidgets('a note when no sheet fits', (tester) async {
+    final (model, tracker, clock) = song(capo: null);
+    var asked = 0;
+    tracker.observe(19.1, 0);
+    await show(tester, screen(model, onChooseSheet: () => asked++));
+    await settle(tester);
+    expect(find.textContaining('No sheet fits this recording.'), findsOneWidget);
+    await looksLike('no_sheet');
+    await tester.tap(find.text('Choose a chord sheet'));
+    expect(asked, 1);
+    await fitsSmallAndLarge(tester, () => screen(model, onChooseSheet: () {}));
+    clock.now = 20; // losing the song is more urgent
+    await show(tester, screen(model, onChooseSheet: () => asked++));
+    await settle(tester);
+    expect(find.textContaining('No sheet fits'), findsNothing);
   });
 
   testWidgets('three beats in a bar, without a sheet', (tester) async {
