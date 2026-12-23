@@ -8,7 +8,7 @@ Three rules hold throughout:
 2. **The app is complete without a provider.** It then works the chords out from the recording. Every screen has to make sense in that build.
 3. **Recordings come through `SongProvider`.** The YouTube provider ships with the app for now. Only `lib/main.dart` names it, so it can move out later without touching the rest.
 
-Status: batches 1 to 13 are done. Next is batch 14.
+Status: batches 1 to 14 are done. Next is batch 15.
 
 ## Chord providers
 
@@ -275,8 +275,6 @@ Every batch meets these before the next one starts:
 | 14 | Storage | Storage; Delete recordings now | 1, 2, 4 |
 | 15 | Open source release | none | all |
 
-A button whose screen comes in a later batch stays hidden until then.
-
 ### Batch 1: Chord provider seam (done)
 
 No visual change. The app knows only `ChordProvider`.
@@ -297,7 +295,7 @@ No visual change. YouTube works from behind `SongProvider`.
 - `lib/core/song_provider.dart`: the contract.
 - `lib/core/youtube.dart`: `YoutubeProvider`. Only `lib/main.dart` imports it within `lib/`.
 - `lib/core/pipeline.dart`: `prepare` takes a `SongRequest` or an audio file, and owns the audio cache and the order in which recordings are tried. `prepareMatch` does it for a song Shazam named.
-- `SongStore` keeps the provider, source id, title and link for each Shazam key.
+- The app keeps the provider, source id, title and link for each Shazam key, in `RecordingStore` since batch 14.
 - `SongMatch.link` is the recording Shazam lists. It is only a hint.
 - `PrepareCancelled` is thrown once the run was cancelled.
 
@@ -320,7 +318,7 @@ Tests: the fill for all 24 triads, `A7sus4`, `F#m7`, `G/B`, `Bdim` and `N`. Gold
 ### Batch 4: Start and Listening (done)
 
 - `lib/app/home.dart` shows one of `lib/app/screens/`, picked by `Session.phase`. The system back gesture does what the on-screen button does.
-- **Start:** wordmark, Storage button (hidden until batch 14), a 382 px petal wheel with natural notes named, and a 128 px "Listen" disc. Below: "Play a song near your phone. Get its chords, in time with the music." and "Start from a link or a file".
+- **Start:** wordmark, Storage button, a 382 px petal wheel with natural notes named, and a 128 px "Listen" disc. Below: "Play a song near your phone. Get its chords, in time with the music." and "Start from a link or a file".
 - **Listening:** a seconds count in the wheel, a status line, three bars for the tries (5, 3 and 4 parts wide) and Stop. Copy: "Only a fingerprint of the sound is sent to name the song. The audio stays on your phone."
 - `identify()` reports `IdentifyProgress`: what it is doing and on which attempt. `listeningStatus` writes the words. The seconds come from the audio in `MicCapture`, so they go on during a lookup.
 - The petals follow the room: `lib/core/room_pitches.dart` gives 12 pitch-class levels from the newest half second, 8 times a second. Outer radius runs from 70 to 172.
@@ -363,10 +361,10 @@ Tests: step order with a sheet, without one, and with a failed lookup.
 - On a chord area shorter than 540, the panel shrinks with it. After the last chord there is no panel.
 - Under it: the section name and "Bar 34 of 88", then two rows of four bars. Bars are 54 high and split when the chord changes inside them. The current bar has a double ring and one tick per beat. Tapping a bar says the song is there.
 - A 22 px song strip with a playhead, then the time and the total.
-- Controls, 50 high: the written / sounding switch, the diagram button (hidden until batch 10) and Chart (hidden until batch 8).
+- Controls, 50 high: the written / sounding switch, the diagram button and Chart.
 - Switch labels: "Capo 2" when the sheet has a capo. A sheet with no capo can still sound in another key, so it then reads "As written". No switch when there is only one chord set.
 - `LiveModel` gains bars, sections and beats per bar for the view. Section names come from `sectionWalk` in `align.dart`, carried on `Alignment`. Where the sheet does not cover the recording it reads "No chords". Without a sheet there is one section, "Whole song".
-- With one chord set, and until batch 8 brings Chart, there is no row of controls and the chord area takes its place.
+- With one chord set there is no switch, and Chart takes the whole row.
 
 Keep the `current-chord` and `next-chord` keys, which the tests use. Tests: panel heights by beats left, split bars, 3 beats in a bar, and tap to resync, in `test/play_along_test.dart`.
 
@@ -393,7 +391,7 @@ Tests: lost and found again, a manual fix while lost, and the "Previous" label o
 
 `lib/app/screens/chart.dart`, over `LiveModel.chart`. Screens opened from another one are routes of the `Navigator`; `Home` closes them when the session moves on. The bars are `BarGrid`, shared with Play along.
 
-- Header: back, title, "A major · 117 BPM · 4 beats a bar", and a button to Chord settings (hidden until batch 9).
+- Header: back, title, "A major · 117 BPM · 4 beats a bar", and a button to Chord settings.
 - **That button is the only way into Chord settings**, so it always shows. It reads "Capo 2" when the sheet has a capo, else "Chords".
 - Sections with name and start time, four bars a row, 44 high. A label shows at the start of a row, on a change, and on the current bar.
 - A section begins at the bar nearest to where the sheet's walk enters it. Without a sheet there is one section, "Whole song".
@@ -406,7 +404,7 @@ Tests: labels and section splits, and follow and pause.
 
 `lib/app/screens/chord_settings.dart`, with `Session.useSource`, `useBeatsPerBar` and `showSounding`.
 
-- `lib/core/settings.dart`: one JSON file, written the way `SongStore` writes its own, but in the app's support folder so that clearing the cache keeps it. It holds the chord source, written or sounding, diagrams and retention.
+- `lib/core/settings.dart`: one JSON file in the app's support folder so that clearing the cache keeps it. It holds the chord source, written or sounding, diagrams and retention.
 - **Take them from:** "The recording itself", with "Worked out on this phone. Major and minor chords only.", and one option per provider with its name, description and notice. Without a provider the section is left out, as it would have one choice.
 - **Use a different sheet** opens "Pick the recording" with the current one filled in.
 - **Show them as:** "Shapes with capo 2" or "Sounding chords", each with a preview of the song's chords. With the recording as source, "Chords in this song" takes its place.
@@ -478,11 +476,16 @@ Tests: every combination of fields, a bad link, and a lock without a first ancho
 
 Tests: each failure leads to its screen, and each action to the right place.
 
-### Batch 14: Storage
+### Batch 14: Storage (done)
 
-- A record per recording: recording id, title, download time, size and files (audio, timeline, sheet). It takes over from `songs.json`.
+`lib/core/recordings.dart` (`RecordingStore`) and `lib/app/screens/storage.dart`.
+
+- A record per recording in `recordings.json`: id, title, source, download time and the songs it was used for. It takes over from `songs.json`. Sizes are read from the files (audio, timeline, sheets).
+- The record is written before the audio is in place, and goes last, so a delete that was interrupted is finished at the next check.
+- What the user set for a recording, its beats in a bar, goes with it.
+- Choosing a shorter time deletes at once. Only "Delete all now" asks first.
 - **Delete recordings:** When I leave the song, After 1 day (the default), After 1 week, After 1 month. Time counts from the download. Hearing a song again does not extend it.
-- The app can only delete while it runs. It checks at launch, on return to the foreground, and when a song is left. The song being played is never deleted.
+- Deletion happens only while the app runs; there is no background job. It checks at launch, on return to the foreground, and when a song is left. The song being played is never deleted.
 - The total, "3 recordings. The next is deleted in 5 hours.", and "Delete all now". When empty: "Nothing is saved." and "Listen to the room".
 - The dialog: "Delete all recordings?", "Delete 119 MB" and "Keep them". Chords, timing and sheets go too.
 - Files from older versions with no record are deleted at the first launch.
@@ -506,4 +509,3 @@ Tests: each retention choice with a fake clock, the total, and an interrupted de
 | Keep the YouTube download and Shazam's unofficial endpoint in the open package? | Both stay for now, because the app needs them to name and follow a song. They may break those services' terms. Confirm before publishing. YouTube can move to `external/` as a `SongProvider`, but Shazam has no seam yet. | 15 |
 | If YouTube moves out, where does its package go? | A module cannot add packages, and YouTube needs `youtube_explode_dart`. Either it stays in the app's `pubspec.yaml` unused, or the module carries a copy of its source. | 15 |
 | Which licence? | `shazam.dart` cites SongRec and shazamio. SongRec is believed to be GPL-3. Check whether any code was taken from it, as that would limit the choice. | 15 |
-| Delete recordings while the app is closed? | "It deletes itself" is only true once the app is opened again. Doing it on time needs a background job. | 14 |

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/chords.dart';
 import '../../core/prepare_status.dart';
+import '../../core/recordings.dart';
 import '../theme.dart';
 import '../widgets/buttons.dart';
 import '../widgets/fill_or_scroll.dart';
@@ -45,7 +46,15 @@ List<PrepareStep> failedSteps(PrepareStatus status, {int? foundAfter, required S
 /// The steps in the order the screen lists them, in words.
 ///
 /// [joining] is false when nothing was heard yet: the song starts once the chords are there.
-List<PrepareStep> prepareSteps(PrepareStatus status, {bool joining = true}) {
+/// With [retention] the recording's step says when it is deleted.
+List<PrepareStep> prepareSteps(PrepareStatus status, {bool joining = true, Retention? retention}) {
+  final kept = switch (retention) {
+    null => null,
+    Retention.song => 'deleted when you leave the song',
+    Retention.day => 'deleted after 1 day',
+    Retention.week => 'deleted after 1 week',
+    Retention.month => 'deleted after 1 month',
+  };
   final from = status.recordingFrom, share = status.downloaded, timeline = status.timeline;
   final sheetStep = status.sheetStep;
   // Until a lookup comes back empty, a sheet is what the chords will come from.
@@ -59,6 +68,7 @@ List<PrepareStep> prepareSteps(PrepareStatus status, {bool joining = true}) {
       },
       detail: switch (from) {
         null => status.recording == Progress.done ? 'From your phone' : null,
+        _ when status.recording == Progress.done && kept != null => 'From $from, $kept',
         _ when status.recording == Progress.done || share == null => 'From $from',
         _ => 'From $from, ${(100 * share).floor()}%',
       },
@@ -99,6 +109,7 @@ class PreparingScreen extends StatefulWidget {
     required this.position,
     required this.onCancel,
     this.foundAfter,
+    this.retention,
   });
 
   final String title, artist;
@@ -106,6 +117,7 @@ class PreparingScreen extends StatefulWidget {
   final double? Function() position; // of the song in the room, seconds; null when it was not heard
   final VoidCallback onCancel;
   final int? foundAfter; // seconds it took to name the song
+  final Retention? retention; // how long the recording is kept
 
   @override
   State<PreparingScreen> createState() => _PreparingScreenState();
@@ -167,7 +179,7 @@ class _PreparingScreenState extends State<PreparingScreen> {
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 24),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 13, children: [
-          for (final step in prepareSteps(status, joining: position != null)) StepRow(mark: step.state, title: step.title, detail: step.detail),
+          for (final step in prepareSteps(status, joining: position != null, retention: widget.retention)) StepRow(mark: step.state, title: step.title, detail: step.detail),
         ]),
       ),
       const Spacer(),

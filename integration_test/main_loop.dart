@@ -251,6 +251,11 @@ void mainLoopTest({List<ChordProvider> chordProviders = const [], required bool 
     expect(linked[((linked.length - 1) * 0.95).round()], lessThan(0.1));
 
     await session.stop();
+    debugPrint('[jazam-test] saved: ${session.storage}');
+    expect(session.storage.count, greaterThan(0));
+    session.deleteRecordings();
+    expect((session.storage.count, session.storage.bytes), (0, 0));
+    expect(Directory('${cache.path}/jazam/audio').listSync(), isEmpty);
     await tester.pumpWidget(const SizedBox());
     session.dispose();
   }, timeout: const Timeout(Duration(minutes: 10)));

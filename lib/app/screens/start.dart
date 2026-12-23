@@ -15,9 +15,9 @@ double wheelSize(BuildContext context) {
 
 /// The start: one thing to do.
 class StartScreen extends StatelessWidget {
-  const StartScreen({super.key, required this.onListen, required this.onPick, this.links = true});
+  const StartScreen({super.key, required this.onListen, required this.onPick, required this.onStorage, this.links = true});
 
-  final VoidCallback onListen, onPick;
+  final VoidCallback onListen, onPick, onStorage;
   final bool links; // whether the app can use links to songs
 
   @override
@@ -26,7 +26,10 @@ class StartScreen extends StatelessWidget {
     return FillOrScroll(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-        child: Semantics(header: true, child: Text('Jazam', style: Styles.wordmark)),
+        child: Row(spacing: 12, children: [
+          Expanded(child: Semantics(header: true, child: Text('Jazam', maxLines: 1, style: Styles.wordmark))),
+          PillButton('Storage', kind: ButtonKind.outlined, height: 44, fontSize: 15, padding: 18, onPressed: onStorage),
+        ]),
       ),
       const Spacer(),
       Center(

@@ -7,6 +7,7 @@ import 'package:jazam/core/chord_provider.dart';
 import 'package:jazam/core/chords.dart';
 import 'package:jazam/core/live.dart';
 import 'package:jazam/core/pipeline.dart';
+import 'package:jazam/core/recordings.dart';
 import 'package:jazam/core/settings.dart';
 import 'package:jazam/core/shapes.dart';
 import 'package:jazam/core/sheet.dart';
@@ -32,13 +33,14 @@ void main() {
       first
         ..chordSource = 'b'
         ..sounding = true
+        ..retention = Retention.month
         ..diagrams = Instrument.bass
         ..diagramsShown = false
         ..beatsPerBar['one-a1'] = 3
         ..save();
       final second = Settings(file);
       expect((second.chordSource, second.sounding), ('b', true));
-      expect((second.diagrams, second.diagramsShown), (Instrument.bass, false));
+      expect((second.diagrams, second.diagramsShown, second.retention), (Instrument.bass, false, Retention.month));
       expect(second.beatsPerBar, {'one-a1': 3});
     });
 
@@ -117,6 +119,41 @@ void main() {
       await it.start((artist: '', title: '', link: Uri.parse('https://one.example/a1'), file: null, sheetLink: link));
       expect((it.settings.chordSource, chords.requests.single.link), (chords.id, link));
       expect(it.song!.chords.fromSheet, isFalse);
+    });
+  });
+
+  group('recordings', () {
+    test('are deleted by the setting, but never the song being played', () async {
+      final songs = [FakeSongs('one', ['a1'])];
+      var now = DateTime(2026, 12, 1);
+      final pipeline = SongPipeline(
+          cacheDir: dir.path, decodeToWav: (input, wav) => File(input).copy(wav), songProviders: songs, now: () => now);
+      final it = Session(microphone: SilentMicrophone(), songProviders: songs, pipeline: pipeline);
+      Pick pick(String id) => (artist: '', title: '', link: Uri.parse('https://one.example/$id'), file: null, sheetLink: null);
+      Set<String> saved() => {for (final file in Directory('${dir.path}/audio').listSync()) file.uri.pathSegments.last};
+
+      await it.start(pick('a'));
+      await it.useBeatsPerBar(3);
+      expect(it.storage.count, 1);
+      expect(it.settings.beatsPerBar, {'one-a': 3});
+      now = now.add(const Duration(days: 2));
+      await it.resumed(); // back in front, long after its time
+      it.deleteRecordings();
+      expect(saved(), {'one-a.m4a'});
+      await it.stop();
+      expect(saved(), isEmpty);
+      expect(it.storage.count, 0);
+      expect(it.settings.beatsPerBar, isEmpty);
+
+      it.useRetention(Retention.song);
+      await it.start(pick('a'));
+      await it.start(pick('b')); // leaves the first
+      expect(saved(), {'one-b.m4a'});
+      it.useRetention(Retention.week);
+      await it.stop();
+      expect(it.storage.count, 1);
+      it.useRetention(Retention.song); // a shorter time counts at once
+      expect(it.storage.count, 0);
     });
   });
 

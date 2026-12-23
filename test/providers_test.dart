@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jazam/core/chord_provider.dart';
 import 'package:jazam/core/pipeline.dart';
+import 'package:jazam/core/recordings.dart';
 import 'package:jazam/core/prepare_status.dart';
 import 'package:jazam/core/sheet.dart';
 import 'package:jazam/core/song_provider.dart';
@@ -58,7 +59,7 @@ void main() {
       expect(songs.calls, ['search', 'download a1', 'search', 'download a2']);
       expect(song.track.id, 'one-a2');
       expect(notes.single, contains('a1 is gone'));
-      expect(SongStore(dir.path).remembered('k')!.$2.id, 'a2');
+      expect(RecordingStore(dir.path).usedFor('k')!.$2.id, 'a2');
 
       final worse = FakeSongs('two', ['b1', 'b2', 'b3'], unavailable: {'b1', 'b2'});
       await expectLater(pipeline([worse]).prepare(heard), throwsA(isA<SongUnavailable>()));
@@ -105,7 +106,7 @@ void main() {
           pipeline([songs]).prepare(heard, songKey: 'k', cancelled: () => stop), throwsA(isA<PrepareCancelled>()));
       expect(songs.calls, ['search', 'download a1']); // it does not look for another
       expect(files('audio') + files('work'), isEmpty);
-      expect(SongStore(dir.path).remembered('k'), isNull);
+      expect(RecordingStore(dir.path).usedFor('k'), isNull);
     });
 
     test('a second play needs no provider call', () async {
@@ -119,10 +120,10 @@ void main() {
     });
 
     test('a remembered recording from a provider this build lacks is searched again', () async {
-      SongStore(dir.path).remember('k', 'gone', const SongSource(id: 'z', title: 't'));
+      RecordingStore(dir.path)
+        ..add('gone-z', title: 't', provider: 'gone', source: const SongSource(id: 'z', title: 't'))
+        ..use('k', 'gone-z');
       expect((await pipeline([FakeSongs('one', ['a1'])]).prepare(heard, songKey: 'k')).track.id, 'one-a1');
-      File('${dir.path}/songs.json').writeAsStringSync('{"old": "https://one.example/x"}');
-      expect(SongStore(dir.path).remembered('old'), isNull);
     });
 
     test('without a provider only files work', () async {

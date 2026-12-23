@@ -5,6 +5,7 @@ import '../theme.dart';
 enum ButtonKind {
   primary(Shades.text, Shades.background, null),
   outlined(Colors.transparent, Shades.text, Shades.outline),
+  outlinedRaised(Colors.transparent, Shades.text, Shades.strongOutline),
   raised(Shades.outline, Shades.text, null); // on a raised surface
 
   const ButtonKind(this.fill, this.letters, this.line);

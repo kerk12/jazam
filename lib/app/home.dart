@@ -11,6 +11,7 @@ import 'screens/pick_recording.dart';
 import 'screens/play_along.dart';
 import 'screens/preparing.dart';
 import 'screens/start.dart';
+import 'screens/storage.dart';
 import 'session.dart';
 import 'theme.dart';
 
@@ -88,6 +89,15 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         );
       });
 
+  void _openStorage() => _open((context) => StorageScreen(
+        use: session.storage,
+        retention: session.settings.retention,
+        onRetention: session.useRetention,
+        onDelete: session.deleteRecordings,
+        onListen: session.listen, // which closes this screen
+        onBack: () => Navigator.of(context).pop(),
+      ));
+
   /// "Pick the recording", with the names of a song when there is one already. For the
   /// [current] song a new sheet is enough.
   void _openPick({String artist = '', String title = '', Uri? link, bool current = false}) => _open((context) => PickRecording(
@@ -162,6 +172,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       Phase.idle => StartScreen(
           onListen: session.listen,
           onPick: _openPick,
+          onStorage: _openStorage,
           links: session.songProviders.isNotEmpty,
         ),
       Phase.listening => ListeningScreen(
@@ -189,6 +200,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           title: title,
           artist: artist,
           foundAfter: session.foundAfter,
+          retention: session.settings.retention,
           status: session.preparing,
           position: () => session.songPosition,
           onCancel: session.stop,

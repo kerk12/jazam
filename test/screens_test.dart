@@ -11,6 +11,7 @@ import 'package:jazam/core/failure.dart';
 import 'package:jazam/core/identify.dart';
 import 'package:jazam/core/live.dart';
 import 'package:jazam/core/prepare_status.dart';
+import 'package:jazam/core/recordings.dart';
 import 'package:jazam/core/sheet.dart';
 import 'package:jazam/core/timeline.dart';
 import 'package:jazam/core/tracker.dart';
@@ -61,12 +62,12 @@ final sheet = Sheet.fromSections([
 void main() {
   testWidgets('start', (tester) async {
     var taps = 0;
-    await show(tester, StartScreen(onListen: () => taps++, onPick: () {}));
+    await show(tester, StartScreen(onListen: () => taps++, onPick: () {}, onStorage: () {}));
     await looksLike('start');
     await tester.tap(find.text('Listen'));
     expect(taps, 1);
     expect(find.bySemanticsLabel('Listen to the room'), findsOneWidget);
-    await fitsSmallAndLarge(tester, () => StartScreen(onListen: () {}, onPick: () {}));
+    await fitsSmallAndLarge(tester, () => StartScreen(onListen: () {}, onPick: () {}, onStorage: () {}));
   });
 
   testWidgets('listening', (tester) async {
@@ -88,7 +89,7 @@ void main() {
   });
 
   testWidgets('without a song provider only files are offered', (tester) async {
-    await show(tester, StartScreen(onListen: () {}, onPick: () {}, links: false));
+    await show(tester, StartScreen(onListen: () {}, onPick: () {}, onStorage: () {}, links: false));
     expect(find.text('Start from a file'), findsOneWidget);
   });
 
@@ -116,6 +117,9 @@ void main() {
         'running: Join the song | You come in wherever it is by then',
       ]);
       expect(words(const PrepareStatus(recording: Progress.done)).first, 'done: Recording ready | From your phone');
+      expect(prepareSteps(beats, retention: Retention.day).first.detail, 'From YouTube, deleted after 1 day');
+      expect(prepareSteps(beats, retention: Retention.song).first.detail, 'From YouTube, deleted when you leave the song');
+      expect(prepareSteps(begin, retention: Retention.day).first.detail, 'From YouTube, 45%');
     });
 
     test('the steps with one', () {
@@ -235,6 +239,21 @@ void main() {
     await settle();
     expect(find.byKey(const Key('chart-footer')), findsNothing);
     expect(find.text('Listen'), findsOneWidget);
+  });
+
+  testWidgets('storage opens from the start, and listening closes it', (tester) async {
+    final session = StubSession();
+    await showApp(tester, session);
+    await tester.tap(find.text('Storage'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nothing is saved.'), findsOneWidget);
+    await tester.tap(find.text('After 1 week'));
+    expect(session.settings.retention, Retention.week);
+    session.go(Phase.listening);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Nothing is saved.'), findsNothing);
+    expect(find.text('Stop'), findsOneWidget);
   });
 
   testWidgets('a failure has its own screen, and going back from it leads to the start', (tester) async {

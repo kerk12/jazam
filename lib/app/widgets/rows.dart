@@ -5,11 +5,12 @@ import '../theme.dart';
 
 /// One choice of a list: a ring, a title and a line about it, and [below] for more.
 class RadioRow extends StatelessWidget {
-  const RadioRow({super.key, required this.title, this.detail, this.below, required this.selected, required this.onTap});
+  const RadioRow({super.key, required this.title, this.detail, this.below, this.plain = false, required this.selected, required this.onTap});
 
   final String title;
   final String? detail;
   final Widget? below;
+  final bool plain; // a title alone, on a row 54 high
   final bool selected;
   final VoidCallback onTap;
 
@@ -21,7 +22,7 @@ class RadioRow extends StatelessWidget {
           child: InkWell(
             onTap: onTap,
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
+              padding: EdgeInsets.symmetric(vertical: plain ? 14 : 8),
               child: _MarkedRow(
                 mark: DecoratedBox(
                   decoration: BoxDecoration(
@@ -29,7 +30,7 @@ class RadioRow extends StatelessWidget {
                     border: Border.all(color: selected ? Shades.text : Shades.strongOutline, width: selected ? 8 : 2),
                   ),
                 ),
-                title: Text(title, style: archivo(18, line: 25, weight: 800)),
+                title: Text(title, style: archivo(18, line: plain ? 26 : 25, weight: plain ? 700 : 800)),
                 detail: detail == null ? null : Text(detail!, style: archivo(15, line: 21, color: Shades.secondary)),
                 below: below,
                 gap: 4,

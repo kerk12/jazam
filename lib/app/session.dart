@@ -12,6 +12,7 @@ import '../core/identify.dart';
 import '../core/live.dart';
 import '../core/pipeline.dart';
 import '../core/prepare_status.dart';
+import '../core/recordings.dart';
 import '../core/room_pitches.dart';
 import '../core/settings.dart';
 import '../core/shapes.dart';
@@ -53,14 +54,23 @@ class Session extends ChangeNotifier {
   Settings settings;
   Future<void>? _opening;
 
-  /// Reads what earlier runs of the app saved. A song started before that waits for it.
+  /// Reads what earlier runs of the app saved, and deletes the recordings that are due. A song
+  /// started before that waits for it.
   Future<void> open() => _opening ??= () async {
         try {
           settings = Settings(File('${(await getApplicationSupportDirectory()).path}/settings.json'));
-          notifyListeners();
         } catch (problem) {
           debugPrint('[jazam] No saved settings: $problem');
         }
+        try {
+          final pipeline = await _makePipeline();
+          pipeline.recordings.sweep();
+          deleteLeftCopies(await getApplicationCacheDirectory());
+          _tidy();
+        } catch (problem) {
+          debugPrint('[jazam] Recordings: $problem');
+        }
+        notifyListeners();
       }();
 
   Phase phase = Phase.idle;
@@ -106,14 +116,14 @@ class Session extends ChangeNotifier {
 
   SongPipeline? _pipeline;
 
+  Future<SongPipeline> _makePipeline() async {
+    final cache = _pipeline == null ? await getApplicationCacheDirectory() : null;
+    return _pipeline ??= SongPipeline(cacheDir: '${cache!.path}/jazam', decodeToWav: decodeToWav, songProviders: songProviders);
+  }
+
   Future<SongPipeline> _openPipeline() async {
     await _opening;
-    final pipeline = _pipeline ??= SongPipeline(
-      cacheDir: '${(await getApplicationCacheDirectory()).path}/jazam',
-      decodeToWav: decodeToWav,
-      songProviders: songProviders,
-    );
-    return pipeline
+    return (await _makePipeline())
       ..chordProvider = chordProvider
       ..beatsPerBar = (recordingId) => settings.beatsPerBar[recordingId];
   }
@@ -226,6 +236,7 @@ class Session extends ChangeNotifier {
     try {
       await _release(); // of the song before
       if (stale()) return;
+      _tidy();
       await _keepAwake(true);
       await _opening;
       if (stale()) return;
@@ -293,6 +304,45 @@ class Session extends ChangeNotifier {
     }
   }
 
+  // ------------------------------------------------------------------ storage
+
+  /// Recordings that are in use: the song being played, and one being prepared.
+  Set<String> get _inUse => {...?_pipeline?.working, if (live != null) ?song?.track.id};
+
+  /// What the recordings on this phone take up.
+  StorageUse get storage => _pipeline?.recordings.usage(settings.retention) ?? (count: 0, bytes: 0, next: null);
+
+  void useRetention(Retention retention) {
+    settings
+      ..retention = retention
+      ..save();
+    _tidy();
+    notifyListeners();
+  }
+
+  void deleteRecordings() {
+    _forget(_pipeline?.recordings.clear(keep: _inUse));
+    notifyListeners();
+  }
+
+  /// Deletes the recordings that are due. Android has no say in this: it happens while the app
+  /// runs, at its start, when it comes back to the front, and when a song is left.
+  void _tidy() {
+    try {
+      _forget(_pipeline?.recordings.tidy(settings.retention, keep: _inUse));
+    } catch (problem) {
+      debugPrint('[jazam] Recordings: $problem');
+    }
+  }
+
+  /// What was set for a recording goes with it.
+  void _forget(Set<String>? gone) {
+    if (gone == null || gone.isEmpty) return;
+    final before = settings.beatsPerBar.length;
+    settings.beatsPerBar.removeWhere((id, _) => gone.contains(id));
+    if (settings.beatsPerBar.length != before) settings.save();
+  }
+
   bool _inSettings = false; // the user was sent there for the microphone
 
   /// Asks for the microphone, or opens Android's settings once Android no longer asks.
@@ -306,6 +356,8 @@ class Session extends ChangeNotifier {
 
   /// The app is in front again.
   Future<void> resumed() async {
+    _tidy();
+    notifyListeners();
     if (!_inSettings) return;
     _inSettings = false;
     if (failure?.trouble == Trouble.microphone && await mic.allowed()) await listen();
@@ -519,6 +571,7 @@ class Session extends ChangeNotifier {
     failure = null;
     phase = Phase.idle;
     status = '';
+    _tidy();
     notifyListeners();
   }
 

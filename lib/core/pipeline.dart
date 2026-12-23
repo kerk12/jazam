@@ -17,6 +17,7 @@ import 'dsp/resample.dart';
 import 'fingerprint.dart';
 import 'identify.dart';
 import 'prepare_status.dart';
+import 'recordings.dart';
 import 'sheet.dart';
 import 'song_provider.dart';
 import 'timeline.dart';
@@ -73,37 +74,6 @@ class PrepareCancelled implements Exception {
   const PrepareCancelled();
   @override
   String toString() => 'Cancelled';
-}
-
-/// Shazam track id -> the recording used for it last time (the PoC's songs.json).
-class SongStore {
-  SongStore(String cacheDir) : _file = File('$cacheDir/songs.json');
-
-  final File _file;
-
-  Map<String, dynamic> _read() {
-    try {
-      return jsonDecode(_file.readAsStringSync()) as Map<String, dynamic>;
-    } catch (_) {
-      return {};
-    }
-  }
-
-  /// (provider id, recording), or null when the song is new.
-  (String, SongSource)? remembered(String key) {
-    final entry = _read()[key];
-    if (entry is! Map) return null; // never heard, or written by an older version
-    final {'provider': provider, 'id': id, 'title': title, 'link': link} = entry;
-    if (provider is! String || id is! String || title is! String) return null;
-    return (provider, SongSource(id: id, title: title, link: link is String ? Uri.tryParse(link) : null));
-  }
-
-  void remember(String key, String providerId, SongSource source) {
-    final songs = _read()
-      ..[key] = {'provider': providerId, 'id': source.id, 'title': source.title, 'link': source.link?.toString()};
-    _file.parent.createSync(recursive: true);
-    _file.writeAsStringSync(const JsonEncoder.withIndent(' ').convert(songs));
-  }
 }
 
 /// (sheet or null, reason there is none). Never throws: a missing sheet is a normal outcome.
@@ -304,7 +274,8 @@ class SongPipeline {
     this.songProviders = const [],
     this.chordProvider,
     this.beatsPerBar,
-  }) : songs = SongStore(cacheDir) {
+    DateTime Function()? now, // for tests
+  }) : recordings = RecordingStore(cacheDir, now: now) {
     try {
       _workDir.deleteSync(recursive: true); // what a run that was killed left behind
     } catch (_) {}
@@ -315,7 +286,10 @@ class SongPipeline {
   final List<SongProvider> songProviders; // in order of preference
   ChordProvider? chordProvider; // null: always the chords decoded from the audio
   int? Function(String recordingId)? beatsPerBar; // what the user set for a recording
-  final SongStore songs;
+  final RecordingStore recordings;
+
+  /// Recordings being prepared at the moment, which must not be deleted.
+  final List<String> working = [];
 
   /// Recordings that could not be had, by [SongSource.id], since the app started.
   final Set<String> refused = {};
@@ -396,6 +370,12 @@ class SongPipeline {
       clock.reset();
     }
 
+    final mine = <String>[];
+    void hold(String recordingId) {
+      mine.add(recordingId);
+      working.add(recordingId);
+    }
+
     await _workDir.create(recursive: true);
     final work = await _workDir.createTemp('song');
     try {
@@ -430,6 +410,7 @@ class SongPipeline {
         final path = _taken[file] ?? file;
         final id = 'file-${await Isolate.run(_hashJob(path))}';
         check();
+        hold(id);
         track = Track(id: id, path: takeFile ? _taken[file] = await _takeFile(path, id) : path, title: stem);
         startSheet(track.id, track.title);
       } else {
@@ -440,6 +421,7 @@ class SongPipeline {
         Track? got;
         for (var retried = false; got == null; retried = true) {
           check();
+          hold('${provider.id}-${source.id}');
           startSheet('${provider.id}-${source.id}', source.title);
           stage('Downloading the recording');
           progress(status.copyWith(recordingFrom: provider.name));
@@ -527,7 +509,7 @@ class SongPipeline {
       progress(status.copyWith(chords: Progress.done, segments: chords.analysis.chords()));
 
       final source = track.source;
-      if (songKey != null && source != null) songs.remember(songKey, track.providerId!, source);
+      if (songKey != null && source != null) recordings.use(songKey, track.id);
       if (title.isNotEmpty) track.title = artist.isNotEmpty ? '$artist - $title' : title;
       return PreparedSong(
         track: track,
@@ -541,6 +523,7 @@ class SongPipeline {
       );
     } finally {
       over = true;
+      mine.forEach(working.remove);
       try {
         await work.delete(recursive: true);
       } catch (_) {
@@ -599,7 +582,7 @@ class SongPipeline {
       return (provider, source);
     }
 
-    final last = songKey == null ? null : songs.remembered(songKey);
+    final last = songKey == null ? null : recordings.usedFor(songKey);
     if (last != null && !request.skip.contains(last.$2.id)) {
       final provider = songProviders.where((provider) => provider.id == last.$1).firstOrNull;
       if (provider != null) return (provider, last.$2);
@@ -647,23 +630,15 @@ class SongPipeline {
     final id = '${provider.id}-${source.id}';
     Track track(String path) =>
         Track(id: id, path: path, title: source.title, providerId: provider.id, source: source);
-    final had = _audioOf(id);
-    if (had != null) return track(had);
+    final had = recordings.audioOf(id);
+    if (had != null) {
+      if (!recordings.has(id)) recordings.add(id, title: source.title, provider: provider.id, source: source);
+      return track(had);
+    }
     final path = await provider.download(source, work.path, onProgress: onProgress, cancelled: cancelled);
     if (cancelled?.call() ?? false) throw const PrepareCancelled();
+    recordings.add(id, title: source.title, provider: provider.id, source: source);
     return track(await _keep(path, id));
-  }
-
-  /// The cached audio of a recording.
-  String? _audioOf(String id) {
-    final audio = Directory('$cacheDir/audio');
-    if (!audio.existsSync()) return null;
-    for (final entry in audio.listSync().whereType<File>()) {
-      final name = entry.uri.pathSegments.last;
-      final dot = name.lastIndexOf('.');
-      if ((dot < 0 ? name : name.substring(0, dot)) == id) return entry.path;
-    }
-    return null;
   }
 
   /// Moves complete audio into the cache.
@@ -676,8 +651,9 @@ class SongPipeline {
 
   /// Moves the app's copy of a file of the user's into the cache, and the folder it came in away.
   Future<String> _takeFile(String path, String id) async {
-    final had = _audioOf(id);
+    final had = recordings.audioOf(id);
     if (had == path) return path;
+    if (had == null || !recordings.has(id)) recordings.add(id, title: path.split(RegExp(r'[\\/]')).last);
     final kept = had ?? await _keep(path, id);
     try {
       if (had != null) await File(path).delete();
