@@ -69,6 +69,7 @@ flutter:
 
   assets:
     - assets/fonts/OFL.txt
+    - THIRD_PARTY_NOTICES.md
 
   # Variable: weight 100 to 900, width 62 to 125. Styles come from lib/app/theme.dart.
   fonts:

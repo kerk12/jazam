@@ -221,6 +221,7 @@ class MySongs implements SongProvider {
 - **Imports:** use `package:jazam/...` for the app's code, and relative paths within the module.
 - **Caching** is the app's job. A provider does not need its own.
 - **Private code:** `external/` is not in this repo. Keep each module in a repo of its own, or back it up.
+- **Licence:** Jazam is under the GPL, version 3. You can keep a module to yourself as long as you only use the build yourself. If you give the APK to someone else, they have the right to the source of everything in it, your module included.
 
 ## Test a module
 

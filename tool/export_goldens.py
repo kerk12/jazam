@@ -2,7 +2,9 @@
 
 Run with the PoC's own Python, from the jazam folder:
 
-    E:/CodeLab/chord_display_poc/venv/Scripts/python.exe tool/export_goldens.py
+    ../chord_display_poc/venv/Scripts/python.exe tool/export_goldens.py
+
+The PoC and chordomatic are not public. Both are expected next to the jazam folder.
 
 Reads the PoC and chordomatic folders (nothing is written there) and writes test/goldens/.
 test/goldens/local/ holds what is not meant to be committed (the audio as 22.05 kHz mono
@@ -18,9 +20,10 @@ from pathlib import Path
 
 import numpy as np
 
-POC = Path("E:/CodeLab/chord_display_poc")
-CHORDOMATIC = Path("E:/CodeLab/chordomatic")
-OUT = Path(__file__).resolve().parent.parent / "test" / "goldens"
+ROOT = Path(__file__).resolve().parent.parent
+POC = ROOT.parent / "chord_display_poc"
+CHORDOMATIC = ROOT.parent / "chordomatic"
+OUT = ROOT / "test" / "goldens"
 SONGS = ("hwZNL7QVJjE", "Nuanwn3v-2I", "wn_-vS_ybdg")  # video ids
 
 sys.path.insert(0, str(POC))

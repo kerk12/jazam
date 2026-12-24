@@ -16,7 +16,7 @@ void main() => runJazam();
 /// replaces the default, YouTube; an empty list gives an app that cannot download songs.
 void runJazam({List<ChordProvider> chordProviders = const [], List<SongProvider>? songProviders}) {
   WidgetsFlutterBinding.ensureInitialized();
-  registerFontLicence();
+  registerLicences();
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   SystemChrome.setPreferredOrientations(upright);
   runApp(JazamApp(chordProviders: chordProviders, songProviders: songProviders ?? [YoutubeProvider()]));

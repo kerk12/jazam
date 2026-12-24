@@ -127,8 +127,9 @@ SystemUiOverlayStyle barsOn({required bool darkIcons}) => SystemUiOverlayStyle(
       systemNavigationBarContrastEnforced: false,
     );
 
-/// The font's licence, for the licence page.
-void registerFontLicence() => LicenseRegistry.addLicense(() async* {
+/// The licences Flutter does not collect by itself, for the licence page.
+void registerLicences() => LicenseRegistry.addLicense(() async* {
+      yield LicenseEntryWithLineBreaks(['jazam'], await rootBundle.loadString('THIRD_PARTY_NOTICES.md'));
       yield LicenseEntryWithLineBreaks(['Archivo'], await rootBundle.loadString('assets/fonts/OFL.txt'));
     });
 

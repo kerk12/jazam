@@ -4,6 +4,9 @@
 /// every 128 samples, spectral peaks in four bands, packed with a CRC-32 into a data URI. Only
 /// that signature leaves the device, not the audio. The request mirrors the shazamio client the
 /// Python PoC uses.
+///
+/// The signature code is derived from SongRec by marin-m (GPL-3.0) and was rewritten in Dart in
+/// 2026. See THIRD_PARTY_NOTICES.md.
 library;
 
 import 'dart:convert';
