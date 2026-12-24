@@ -31,31 +31,6 @@ flutter build apk
 
 There are no API keys to set up. The `ios` folder is Flutter's template: the app has not been tried on iOS.
 
-### Sign a release
-
-Without a key of your own, release builds are signed with the debug key. That is fine for your own phone, but not for an APK you give to others.
-
-1. Make a key. Keep the file and its password safe and backed up: without them you cannot update the app.
-
-   ```
-   keytool -genkeypair -v -keystore jazam.jks -alias jazam -keyalg RSA -keysize 4096 -validity 10000
-   ```
-
-2. Create `android/key.properties`, which git ignores:
-
-   ```
-   storeFile=C:/keys/jazam.jks
-   storePassword=...
-   keyAlias=jazam
-   keyPassword=...
-   ```
-
-   Use forward slashes in the path, also on Windows.
-
-3. Run `flutter build apk`.
-
-Android does not update an app to one with another key. Uninstall a debug-signed Jazam first.
-
 ## Test
 
 ```

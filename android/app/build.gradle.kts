@@ -6,7 +6,8 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// The release key, see README.md. Without the file, release builds use the debug key.
+// The release key: storeFile, storePassword, keyAlias and keyPassword in android/key.properties,
+// which git ignores. Without the file, release builds use the debug key.
 val keyFile = rootProject.file("key.properties")
 val releaseKey = Properties().apply { if (keyFile.exists()) keyFile.inputStream().use { load(it) } }
 

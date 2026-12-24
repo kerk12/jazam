@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Jazam is an Android app in Flutter. It names the song in the room and shows its chords in time with the music. `README.md` has the overview, building and release signing.
+Jazam is an Android app in Flutter. It names the song in the room and shows its chords in time with the music. `README.md` has the overview and how to build. Release signing is explained in `android/app/build.gradle.kts`.
 
 ## Rules
 
