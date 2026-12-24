@@ -34,6 +34,8 @@ flutter drive --driver=test_driver/integration_test.dart --target=integration_te
 
 ## How it fits together
 
+`docs/CHORD_DETECTION.md` explains detection and sync in detail, with the main constants. Update it when you change them.
+
 `Session` (`lib/app/session.dart`) runs everything. Its `phase` is idle, listening, preparing or live, and `Home` shows the screen for it. A failed run ends idle with a `Failure`, which has its own screen.
 
 1. `identify.dart` and `shazam.dart` name the song and give the place in it.

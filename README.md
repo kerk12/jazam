@@ -78,7 +78,7 @@ flutter drive --driver=test_driver/integration_test.dart --target=integration_te
 | `lib/core` | Everything but the screens, in plain Dart: naming, analysis, chords, following the song |
 | `lib/app` | The session, screens and widgets |
 | `tool` | Command-line tools. `tool/sheet.dart` prints the chords of a song without a phone |
-| `docs` | [External providers](docs/EXTERNAL_PROVIDERS.md) |
+| `docs` | [Chord detection and sync](docs/CHORD_DETECTION.md), [external providers](docs/EXTERNAL_PROVIDERS.md) |
 
 Two rules for changes:
 
