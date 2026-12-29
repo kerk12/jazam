@@ -33,12 +33,12 @@ Future<void> show(WidgetTester tester, Widget child,
 }
 
 /// Shows the whole app around [session], on an upright phone.
-Future<void> showApp(WidgetTester tester, Session session) async {
+Future<void> showApp(WidgetTester tester, Session session, {Stream<void>? listenRequests}) async {
   tester.view
     ..physicalSize = artboard
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(JazamApp(session: session));
+  await tester.pumpWidget(JazamApp(session: session, listenRequests: listenRequests));
 }
 
 /// Compares the screen with test/goldens/ui/[name].png. Other systems draw text slightly

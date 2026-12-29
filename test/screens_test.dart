@@ -1,4 +1,5 @@
 // Each screen at the size of its artboard, on a small phone and with large text.
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -24,7 +25,7 @@ import 'ui.dart';
 class StubSession extends Session {
   StubSession() : super(microphone: NoMicrophone());
 
-  int stops = 0;
+  int stops = 0, listens = 0;
 
   void go(Phase to) {
     phase = to;
@@ -36,6 +37,13 @@ class StubSession extends Session {
     stops++;
     failure = null;
     go(Phase.idle);
+  }
+
+  @override
+  Future<void> listen() async {
+    listens++;
+    failure = null;
+    go(Phase.listening);
   }
 }
 
@@ -285,5 +293,59 @@ void main() {
     }
     expect(session.stops, 2);
     expect(tester.widget<PopScope>(find.byWidgetPredicate((w) => w is PopScope)).canPop, isTrue);
+  });
+
+  testWidgets('the tile and the shortcut start listening from every screen, and close the ones on top', (tester) async {
+    final session = StubSession();
+    final (model, tracker, _) = song();
+    tracker.observe(10, 0);
+    session.live = model;
+    final requests = StreamController<void>();
+    addTearDown(requests.close);
+    await showApp(tester, session, listenRequests: requests.stream);
+    Future<void> settle() async {
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    Future<void> tap() async {
+      requests.add(null);
+      await tester.pump(); // the request arrives
+      await settle();
+    }
+
+    await tap();
+    expect((session.listens, session.phase), (1, Phase.listening));
+    expect(find.text('Stop'), findsOneWidget);
+    await tap(); // already listening
+    expect(session.listens, 1);
+
+    session
+      ..failure = const Failure(Trouble.noMatch, seconds: 54)
+      ..go(Phase.idle);
+    await settle();
+    expect(find.text('No match for this one'), findsOneWidget);
+    await tap();
+    expect((session.listens, session.failure), (2, null));
+    expect(find.text('Stop'), findsOneWidget);
+
+    session.go(Phase.live);
+    await settle();
+    await tester.tap(find.byKey(const Key('sync-state')));
+    await settle();
+    expect(find.text('Fix the timing'), findsOneWidget);
+    await tap();
+    expect(session.listens, 3);
+    session.go(Phase.live);
+    await settle();
+    expect(find.text('Fix the timing'), findsNothing, reason: 'it was left with the song');
+
+    await tester.tap(find.text('Chart'));
+    await settle();
+    expect(find.byKey(const Key('chart-footer')), findsOneWidget);
+    await tap();
+    expect(session.listens, 4);
+    expect(find.byKey(const Key('chart-footer')), findsNothing);
+    expect(find.text('Stop'), findsOneWidget);
   });
 }

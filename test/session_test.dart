@@ -85,6 +85,18 @@ void main() {
       expect(it.phase, Phase.idle);
     });
 
+    test('listening again leaves the song being played', () async {
+      final it = session(mic: SilentMicrophone());
+      await it.start((artist: '', title: '', link: Uri.parse('https://one.example/a7'), file: null, sheetLink: null));
+      expect((it.phase, it.loop != null), (Phase.live, true));
+      final listening = it.listen(); // the room is silent, so it listens until it is stopped
+      await pumpEventQueue();
+      expect((it.phase, it.live, it.loop, it.tracker, it.status), (Phase.listening, null, null, null, 'listening, attempt 1'));
+      await it.stop();
+      await listening;
+      expect(it.phase, Phase.idle);
+    });
+
     test('works without the microphone, by hand', () async {
       final it = session();
       await it.start((artist: 'Anna', title: 'Rain', link: null, file: null, sheetLink: null));

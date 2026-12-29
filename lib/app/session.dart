@@ -173,13 +173,20 @@ class Session extends ChangeNotifier {
     log.clear();
   }
 
+  /// Listens for the song in the room. A song being prepared or played is left for it.
   Future<void> listen() async {
     final run = ++_run;
     bool stale() => run != _run;
+    final busy = phase != Phase.idle; // from the tile
     _begin(Phase.listening);
     _status('Starting the microphone');
     final total = Stopwatch()..start();
     try {
+      if (busy) {
+        await _release(); // of the song before
+        if (stale()) return;
+        _tidy();
+      }
       final capture = await mic.start();
       if (stale()) return;
       _capture = capture;

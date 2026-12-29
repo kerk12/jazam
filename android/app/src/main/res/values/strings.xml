@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The shortcut on the app icon, in res/xml/shortcuts.xml. -->
+    <string name="listen">Listen</string>
+    <string name="listen_long">Name the song playing</string>
+</resources>

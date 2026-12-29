@@ -43,6 +43,8 @@ flutter drive --driver=test_driver/integration_test.dart --target=integration_te
 3. `tracker.dart` follows the song: `SyncLoop` matches microphone audio against the recording with `fingerprint.dart`, and `SyncTracker` holds the position.
 4. `live.dart` turns the position into what the screens show. Screens read it on a timer.
 
+The Quick Settings tile (`ListenTile.kt`) and the shortcut on the app icon open `MainActivity` with the action `LISTEN`. `launch.dart` passes this to `Home`, which listens from any screen.
+
 `lib/core` is plain Dart without Flutter imports. Keep it that way, so tools and tests can use it alone.
 
 `recordings.dart` tracks every cached file, and `settings.dart` is one JSON file outside the cache. A recording is on record before its files exist and until they are gone, so that nothing is left behind. A song being prepared or played is never deleted.

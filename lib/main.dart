@@ -23,12 +23,15 @@ void runJazam({List<ChordProvider> chordProviders = const [], List<SongProvider>
 }
 
 class JazamApp extends StatelessWidget {
-  const JazamApp({super.key, this.session, this.chordProviders = const [], this.songProviders = const []});
+  const JazamApp({super.key, this.session, this.chordProviders = const [], this.songProviders = const [], this.listenRequests});
 
   /// For tests; the app makes its own, with the providers below.
   final Session? session;
   final List<ChordProvider> chordProviders;
   final List<SongProvider> songProviders;
+
+  /// For tests; the app listens to the tile and the shortcut.
+  final Stream<void>? listenRequests;
 
   @override
   Widget build(BuildContext context) {
@@ -36,7 +39,7 @@ class JazamApp extends StatelessWidget {
       title: 'Jazam',
       debugShowCheckedModeBanner: false,
       theme: jazamTheme(),
-      home: Home(session: session, chordProviders: chordProviders, songProviders: songProviders),
+      home: Home(session: session, chordProviders: chordProviders, songProviders: songProviders, listenRequests: listenRequests),
     );
   }
 }

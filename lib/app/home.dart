@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/chord_provider.dart';
 import '../core/song_provider.dart';
+import 'launch.dart';
 import 'screens/chart.dart';
 import 'screens/chord_settings.dart';
 import 'screens/failures.dart';
@@ -17,11 +20,12 @@ import 'theme.dart';
 
 /// Shows the screen for where the session is. Going back does what the button on the screen does.
 class Home extends StatefulWidget {
-  const Home({super.key, this.session, this.chordProviders = const [], this.songProviders = const []});
+  const Home({super.key, this.session, this.chordProviders = const [], this.songProviders = const [], this.listenRequests});
 
   final Session? session; // for tests; otherwise made here, with the providers below
   final List<ChordProvider> chordProviders;
   final List<SongProvider> songProviders;
+  final Stream<void>? listenRequests; // for tests; otherwise the tile and the shortcut
 
   @override
   State<Home> createState() => _HomeState();
@@ -33,6 +37,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
 
   final ValueNotifier<bool> _fixing = ValueNotifier(false); // Fix the timing is open
   late Phase _phase = session.phase;
+  StreamSubscription<void>? _requests;
 
   @override
   void initState() {
@@ -40,6 +45,15 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     session.addListener(_followPhase);
     WidgetsBinding.instance.addObserver(this);
     if (widget.session == null) session.open();
+    _requests = (widget.listenRequests ?? (widget.session == null ? listenRequests() : null))?.listen((_) => _listenNow());
+  }
+
+  /// A tap on the tile or the shortcut means the song playing now, so a song being prepared or
+  /// played is left for it.
+  void _listenNow() {
+    if (session.phase == Phase.listening) return;
+    _fixing.value = false;
+    session.listen();
   }
 
   @override
@@ -123,6 +137,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   void dispose() {
     session.removeListener(_followPhase);
     WidgetsBinding.instance.removeObserver(this);
+    _requests?.cancel();
     _fixing.dispose();
     if (widget.session == null) session.dispose();
     super.dispose();

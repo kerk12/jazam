@@ -17,6 +17,8 @@ Jazam names the song playing in the room and shows its chords in time with the m
 
 It also has guitar and bass diagrams, a full chart, a landscape layout for a music stand, and a way to fix the timing by hand.
 
+To start listening in one tap, add the Jazam tile to Quick Settings, or long-press the app icon and choose Listen.
+
 Chords worked out from a recording are major and minor only, and can be wrong. A build can add other sources of chords or recordings, see [External providers](docs/EXTERNAL_PROVIDERS.md).
 
 ## Build

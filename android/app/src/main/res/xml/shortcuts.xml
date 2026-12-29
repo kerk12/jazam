@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A long press on the app icon offers Listen, as the Quick Settings tile does. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="listen"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/listen"
+        android:shortcutLongLabel="@string/listen_long">
+        <intent
+            android:action="me.kgiannakis.jazam.LISTEN"
+            android:targetPackage="me.kgiannakis.jazam"
+            android:targetClass="me.kgiannakis.jazam.MainActivity" />
+    </shortcut>
+</shortcuts>
