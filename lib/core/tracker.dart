@@ -12,6 +12,7 @@ import 'dart:typed_data';
 
 import 'capture.dart';
 import 'fingerprint.dart';
+import 'identify.dart' show quietDb;
 
 const slewWindow = 0.25; // an observation this close to the prediction just corrects it
 const slewRate = 0.5; // share of that error taken up per observation
@@ -123,6 +124,24 @@ class LivePlayer {
   void seek(double seconds) => tracker.setAnchor(_clamp(seconds) + latencyOffset, source: 'manual');
 
   void restart() => seek(0.0);
+}
+
+/// Whether the room plays what [index] holds, by the last [clips] clips of [window] seconds from
+/// the microphone. Null when there is too little sound to tell.
+///
+/// A recording is checked with this before it is used: a search can bring a live take or a
+/// cover of the song, and those never match.
+bool? roomHas(MicCapture capture, Locator index, {int clips = 3, double window = 8.0}) {
+  final (samples, _) = capture.readLast(clips * window);
+  final rate = capture.sampleRate, size = (window * rate).toInt();
+  if (samples.length < size ~/ 2 || capture.levelDb(clips * window) < quietDb) return null;
+  // The newest clip first: it is the most likely to be the song.
+  for (var end = samples.length; end >= size ~/ 2; end -= size) {
+    final start = end > size ? end - size : 0;
+    final match = index.locate(Float32List.sublistView(samples, start, end), rate);
+    if (match != null && match.confident) return true;
+  }
+  return false;
 }
 
 /// Every [interval] seconds, match the last [window] seconds of mic audio and tell the tracker.

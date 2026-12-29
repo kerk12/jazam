@@ -112,6 +112,14 @@ class RecordingStore {
     _save();
   }
 
+  /// Forgets which recording the song Shazam calls [key] was played with.
+  void forget(String key) {
+    for (final record in _records.values) {
+      record.songs = {...record.songs}..remove(key);
+    }
+    _save();
+  }
+
   /// (provider id, recording) used last time for the song Shazam calls [key]; null when new.
   (String, SongSource)? usedFor(String key) {
     for (final record in _records.values) {
@@ -178,6 +186,10 @@ class RecordingStore {
     _save();
     return gone;
   }
+
+  /// Deletes [ids] with all that belongs to them, such as an upload that turned out to be
+  /// another version of the song. Gives those that are gone.
+  Set<String> remove(Set<String> ids) => _remove(ids);
 
   /// Deletes what is older than [retention], what an earlier delete did not finish, and what
   /// has lost its audio, but nothing in [keep]. Gives the ids that are gone.

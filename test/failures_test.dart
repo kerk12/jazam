@@ -14,6 +14,7 @@ import 'package:jazam/core/sheet.dart';
 import 'package:jazam/core/shazam.dart';
 
 import 'fakes.dart';
+import 'fingerprint_test.dart' show melody;
 import 'identify_test.dart' as shazam;
 import 'ui.dart';
 
@@ -188,6 +189,24 @@ void main() {
       expect(it.tracker!.position(), closeTo(match.position(monotonicClock()), 0.5));
       expect(mic.starts, 2);
       await it.stop();
+    });
+
+    test('the recording has to be what the room plays', () async {
+      final songs = FakeSongs('one', ['a1', 'a2']);
+      final right = session(RoomMicrophone(melody(12, 4)), [shazam.song], songs: songs); // the fake recording itself
+      await right.listen();
+      expect((right.phase, right.song!.track.id, right.song!.heard), (Phase.live, 'one-a1', true));
+      expect(songs.calls, ['search', 'download a1']);
+      await right.stop();
+
+      // Another take of the song plays now. The remembered upload and the next are tried, and the first has to do.
+      songs.calls.clear();
+      final other = session(RoomMicrophone(melody(12, 5)), [shazam.song], songs: songs);
+      await other.listen();
+      expect((other.phase, other.song!.track.id, other.song!.heard), (Phase.live, 'one-a1', false));
+      expect(songs.calls, ['search', 'download a2', 'search']);
+      expect(other.log.join('\n'), contains('The room does not play "Title of a2"'));
+      await other.stop();
     });
 
     test('nothing found, nobody reached, nothing to decode', () async {

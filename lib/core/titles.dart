@@ -52,6 +52,17 @@ String cleanTitle(String title) {
   return title.trim();
 }
 
+// Words in a title that mean another version of a song than the record.
+final _versionRe = RegExp(r'\b(live|cover|karaoke|instrumental|remix|nightcore|slowed|sped[ -]?up|reverb|8d)\b', caseSensitive: false);
+
+/// Whether [title] names another version than [wanted] asks for: a live take, a cover, a
+/// karaoke track. A word that [wanted] has too does not count, so 'Hotel California (Live)'
+/// gets its live uploads.
+bool isOtherVersion(String title, String wanted) {
+  Set<String> words(String text) => {for (final match in _versionRe.allMatches(text)) match.group(1)!.toLowerCase()};
+  return words(title).difference(words(wanted)).isNotEmpty;
+}
+
 /// A video title as (artist, song): 'Ben E. King - Stand By Me (Audio)' -> ('Ben E. King', 'Stand By Me').
 (String, String) splitTitle(String title) {
   final at = title.indexOf(' - ');

@@ -6,6 +6,8 @@ import 'package:jazam/core/capture.dart';
 import 'package:jazam/core/fingerprint.dart';
 import 'package:jazam/core/tracker.dart';
 
+import 'fingerprint_test.dart' show melody;
+
 class FakeClock {
   FakeClock([this.now = 100.0]);
   double now;
@@ -168,6 +170,21 @@ void main() {
     final capture = MicCapture(sampleRate: 1000, seconds: 1.0, clock: clock.call, latency: 0.05);
     feed(capture, clock, 5, jitter: [0.03, 0.0, 0.04, 0.02, 0.05]);
     expect(capture.frameTime(0), closeTo(-0.05, 1e-3));
+  });
+
+  test('the room is heard in its own recording, and in no other', () {
+    final song = melody(60, 1), index = ReferenceIndex(song, 16000);
+    MicCapture room(Float32List sound) => MicCapture()..add(sound);
+
+    expect(roomHas(room(Float32List.sublistView(song, 20 * 16000, 44 * 16000)), index), isTrue);
+    expect(roomHas(room(melody(24, 2)), index), isFalse);
+    // The song has only just begun again after a pause: one clip of three is enough.
+    final late = Float32List(24 * 16000)..setRange(16 * 16000, 24 * 16000, song, 30 * 16000);
+    expect(roomHas(room(late), index), isTrue);
+    // Nothing to go by: silence, or the microphone has only just been opened.
+    expect(roomHas(room(Float32List(24 * 16000)), index), isNull);
+    expect(roomHas(room(Float32List.sublistView(song, 0, 2 * 16000)), index), isNull);
+    expect(roomHas(MicCapture(), index), isNull);
   });
 
   test('sync loop feeds the tracker', () {

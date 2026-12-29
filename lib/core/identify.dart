@@ -18,6 +18,7 @@ const retryEvery = 6.0; // after the schedule: a fresh 12 s window this often
 const maxAttempts = 10;
 const lookupTimeout = Duration(seconds: 8); // fresh audio is worth more than waiting on a busy server
 const quietDb = -60.0; // below this the room is silent and Shazam is not asked
+const maxSkew = 0.01; // a match that plays this much faster or slower is not believed
 
 class SongMatch {
   SongMatch({
@@ -118,6 +119,13 @@ Future<SongMatch?> identify(
       }
       if (track == null) {
         report(Hearing.noMatch, attempt);
+        continue;
+      }
+      if (track.timeSkew.abs() > maxSkew) {
+        // The same record gives the same speed. Another speed is another cut of the song, or now
+        // and then another song altogether, and neither could be followed.
+        final percent = (track.timeSkew * 100).toStringAsFixed(1);
+        report(Hearing.noMatch, attempt, '${track.artist} - ${track.title} at another speed ($percent%) is not believed');
         continue;
       }
       final lookupMs = clock.elapsedMilliseconds;

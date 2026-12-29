@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 import 'song_provider.dart';
+import 'titles.dart';
 
 final _idRe = RegExp(r'(?:[?&]v=|youtu\.be/|shorts/|embed/|live/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])');
 final _bareIdRe = RegExp(r'^[A-Za-z0-9_-]{11}$');
@@ -79,13 +80,17 @@ class YoutubeProvider implements SongProvider {
     final query = '${request.artist} ${request.title}'.trim();
     if (query.isEmpty) return null;
     try {
+      SongSource? other; // a live take or a cover: better than nothing
       for (final video in await _yt.search.search('$query audio')) {
-        if (!request.skip.contains(video.id.value)) return _source(video.id.value, video.title);
+        if (request.skip.contains(video.id.value)) continue;
+        final source = _source(video.id.value, video.title);
+        if (!isOtherVersion(video.title, query)) return source;
+        other ??= source;
       }
+      return other;
     } catch (error) {
       throw YoutubeError('YouTube search failed: ${_firstLine(error)}');
     }
-    return null;
   }
 
   @override

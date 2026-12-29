@@ -11,7 +11,7 @@ Jazam names the song playing in the room and shows its chords in time with the m
 ## What it does
 
 1. **Listens** for a few seconds and asks Shazam for the song and the place in it.
-2. **Fetches a recording** of the song from YouTube. You can also start from a link or an audio file.
+2. **Fetches a recording** of the song from YouTube, and checks that it is the one playing. You can also start from a link or an audio file.
 3. **Works out the beats, the key and the chords** on the phone.
 4. **Follows the room** through the microphone, so the chords stay in time when the song skips or pauses.
 
@@ -54,7 +54,7 @@ flutter drive --driver=test_driver/integration_test.dart --target=integration_te
 |---|---|
 | `lib/core` | Everything but the screens, in plain Dart: naming, analysis, chords, following the song |
 | `lib/app` | The session, screens and widgets |
-| `tool` | Command-line tools. `tool/sheet.dart` prints the chords of a song without a phone |
+| `tool` | Command-line tools. `tool/sheet.dart` prints the chords of a song without a phone, and `tool/room.dart` plays a song as the room |
 | `docs` | [Chord detection and sync](docs/CHORD_DETECTION.md), [external providers](docs/EXTERNAL_PROVIDERS.md) |
 
 Two rules for changes:

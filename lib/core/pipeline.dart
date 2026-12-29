@@ -28,6 +28,7 @@ import 'wav.dart';
 const minCoverage = 0.6; // a sheet has to give this share of the beats a chord ...
 const minFit = -0.08; // ... and fit the audio this well, or the chords decoded from the audio are used
 const sheetTimeout = Duration(seconds: 40); // a provider slower than this counts as failed
+const maxUploads = 3; // recordings tried until the room is heard in one
 
 /// The audio of one song, on this device.
 class Track {
@@ -204,6 +205,14 @@ ChordChoice Function() _chordsJob(Sheet? sheet, String? problem, Timeline timeli
 
 String Function() _hashJob(String path) => () => contentHash(File(path));
 
+ReferenceIndex Function() _indexJob(String wavPath) => () {
+      final audio = decodeWavMono(File(wavPath).readAsBytesSync());
+      return ReferenceIndex(audio.samples, audio.sampleRate);
+    };
+
+/// Only the fingerprint index of a WAV file: enough to tell whether the room plays it.
+Future<ReferenceIndex> indexWavInIsolate(String wavPath) => Isolate.run(_indexJob(wavPath));
+
 /// [analyseWav] off the calling isolate, so a UI stays alive.
 Future<Recording> analyseWavInIsolate(
   String wavPath, {
@@ -241,6 +250,7 @@ class PreparedSong {
     required this.sheet,
     required this.chords,
     required this.milliseconds,
+    this.heard,
   });
 
   final Track track;
@@ -251,6 +261,10 @@ class PreparedSong {
   final Sheet? sheet;
   final ChordChoice chords;
   final Map<String, int> milliseconds;
+
+  /// Whether the room was heard in the recording before it was used. False: no upload was, and
+  /// this is the first one found. Null: nobody checked, or the room was too quiet to tell.
+  final bool? heard;
 
   Analysis get analysis => chords.analysis;
 
@@ -263,6 +277,7 @@ class PreparedSong {
         sheet: sheet,
         chords: chords,
         milliseconds: milliseconds,
+        heard: heard,
       );
 }
 
@@ -302,6 +317,7 @@ class SongPipeline {
   Future<PreparedSong> prepareMatch(
     SongMatch match, {
     Set<String> skip = const {},
+    bool? Function(Locator index)? inRoom,
     void Function(PrepareStatus status)? onProgress,
     void Function(String stage)? onStage,
     void Function(String line)? onNote,
@@ -311,6 +327,7 @@ class SongPipeline {
         SongRequest(artist: match.artist, title: match.title, skip: skip),
         songKey: match.key,
         hint: match.link,
+        inRoom: inRoom,
         onProgress: onProgress,
         onStage: onStage,
         onNote: onNote,
@@ -323,9 +340,13 @@ class SongPipeline {
   /// A name missing from the request comes from the recording's title.
   ///
   /// Without a link in the request, the recording is the one used last time for [songKey]
-  /// (Shazam's track id), then the one at [hint] (a link Shazam lists), then what a search
-  /// finds. When it cannot be had, another is searched for once. A link in the request is what
+  /// (Shazam's track id), then what a search finds, then the one at [hint] (a link Shazam
+  /// lists). When it cannot be had, another is searched for once. A link in the request is what
   /// the user asked for, and is never swapped for another recording.
+  ///
+  /// [inRoom] says whether the room plays a recording, or null when it cannot tell. With it, a
+  /// recording that was searched for is checked before it is analysed, and one the room does not
+  /// play is replaced, up to [maxUploads] in all. When none fits, the first is used.
   ///
   /// [onProgress] is for a screen; [onStage] and [onNote] are for a log.
   Future<PreparedSong> prepare(
@@ -334,6 +355,7 @@ class SongPipeline {
     bool takeFile = false,
     String? songKey,
     Uri? hint,
+    bool? Function(Locator index)? inRoom,
     Uri? sheetLink,
     bool useSheet = true,
     bool wantIndex = true,
@@ -382,6 +404,25 @@ class SongPipeline {
       final Track track;
       var artist = request.artist, title = request.title;
       Future<(Sheet?, String?, bool)>? sheetFuture;
+      String? sheetFor; // the recording that sheet is for
+      Future<(Sheet?, String?)>? asked;
+      final checked = inRoom != null && file == null && request.link == null;
+      String? wavPath; // set once the audio is decoded
+      ReferenceIndex? index; // made early, to check the recording against the room
+      bool? heard; // what that check said
+
+      Future<String> decode(Track of, String name) async {
+        if (of.path.toLowerCase().endsWith('.wav')) return of.path;
+        stage('Decoding audio');
+        final wav = '${work.path}/$name.wav'; // large, and quick to make again
+        try {
+          await decodeToWav(of.path, wav);
+        } catch (problem) {
+          check();
+          throw UnreadableAudio(problem);
+        }
+        return wav;
+      }
 
       // The sheet is usually a small web request; it runs while the recording downloads and is analysed.
       void startSheet(String recordingId, String recordingTitle) {
@@ -390,12 +431,17 @@ class SongPipeline {
         if (title.isEmpty) title = called;
         progress(status.copyWith(artist: artist, title: title));
         final provider = chordProvider;
-        if (provider == null || sheetFuture != null) return;
+        if (provider == null || sheetFor == recordingId) return;
         final sheetClock = Stopwatch()..start();
-        if (useSheet) progress(status.copyWith(sheetStep: Progress.running));
-        sheetFuture = _sheet(provider, recordingId, SheetRequest(artist: artist, title: title, link: sheetLink),
-                useSheet: useSheet, useCache: useCache)
+        if (useSheet && sheetFor == null) progress(status.copyWith(sheetStep: Progress.running));
+        sheetFor = recordingId;
+        // A sheet may be saved with a recording, so each one tried looks at its own. The
+        // provider is still asked only once.
+        final sheetRequest = SheetRequest(artist: artist, title: title, link: sheetLink);
+        sheetFuture = _sheet(provider, recordingId, sheetRequest,
+                useSheet: useSheet, useCache: useCache, lookup: () => asked ??= fetchSheet(provider, sheetRequest))
             .then((result) {
+          if (sheetFor != recordingId) return result; // of a recording that was dropped
           ms['sheet'] = sheetClock.elapsedMilliseconds;
           final sheet = result.$1;
           if (useSheet) progress(status.copyWith(sheetStep: sheet == null ? Progress.skipped : Progress.done, sheet: sheet));
@@ -418,60 +464,123 @@ class SongPipeline {
         progress(status.copyWith(recording: Progress.running));
         var (provider, source) = await _findSong(request, songKey: songKey, hint: hint);
         lap('find');
-        Track? got;
-        for (var retried = false; got == null; retried = true) {
-          check();
-          hold('${provider.id}-${source.id}');
-          startSheet('${provider.id}-${source.id}', source.title);
-          stage('Downloading the recording');
-          progress(status.copyWith(recordingFrom: provider.name));
-          var shown = -1;
-          try {
-            got = await _download(provider, source, work, cancelled: cancelled, onProgress: (received, total) {
-              final percent = total > 0 ? 100 * received ~/ total : 0;
-              if (percent != shown && !(cancelled?.call() ?? false)) {
-                onStage?.call('Downloading the recording (${shown = percent}%)');
-                if (total > 0) progress(status.copyWith(downloaded: received / total));
-              }
-            });
-          } on SongUnavailable catch (problem) {
-            check(); // stopping a download may look like a failure
-            refused.add(source.id);
-            if (retried || request.link != null) rethrow;
-            onNote?.call('${provider.name} cannot give "${source.title}" ($problem); looking for another');
-            final (SongProvider, SongSource) next;
-            try {
-              next = await _search(SongRequest(
-                artist: request.artist,
-                title: request.title,
-                skip: {...request.skip, source.id},
-              ));
-            } catch (_) {
-              throw problem; // says more than "nothing else was found"
-            }
-            (provider, source) = next;
-          } catch (problem) {
+        final tried = <String>{}; // uploads the room does not play, by source id
+
+        // Downloads the recording found, or once another when that one cannot be had. Also
+        // says whether the download was needed: what was here before is not this song's to delete.
+        Future<(Track, bool)> fetch() async {
+          for (var retried = false;; retried = true) {
             check();
-            throw LookupFailed(provider.name, problem);
+            final id = '${provider.id}-${source.id}';
+            hold(id);
+            startSheet(id, source.title);
+            stage('Downloading the recording');
+            progress(status.copyWith(recordingFrom: provider.name));
+            final fresh = recordings.audioOf(id) == null;
+            var shown = -1;
+            try {
+              final got = await _download(provider, source, work, cancelled: cancelled, onProgress: (received, total) {
+                final percent = total > 0 ? 100 * received ~/ total : 0;
+                if (percent != shown && !(cancelled?.call() ?? false)) {
+                  onStage?.call('Downloading the recording (${shown = percent}%)');
+                  if (total > 0) progress(status.copyWith(downloaded: received / total));
+                }
+              });
+              return (got, fresh);
+            } on SongUnavailable catch (problem) {
+              check(); // stopping a download may look like a failure
+              refused.add(source.id);
+              if (retried || request.link != null) rethrow;
+              onNote?.call('${provider.name} cannot give "${source.title}" ($problem); looking for another');
+              final (SongProvider, SongSource) next;
+              try {
+                next = await _search(SongRequest(
+                  artist: request.artist,
+                  title: request.title,
+                  skip: {...request.skip, ...tried, source.id},
+                ));
+              } catch (_) {
+                throw problem; // says more than "nothing else was found"
+              }
+              (provider, source) = next;
+            } catch (problem) {
+              check();
+              throw LookupFailed(provider.name, problem);
+            }
           }
         }
+
+        Future<void> drop(Track upload, bool fresh, String wav) async {
+          mine.remove(upload.id);
+          working.remove(upload.id);
+          if (fresh) recordings.remove({upload.id});
+          try {
+            if (wav != upload.path) await File(wav).delete();
+          } catch (_) {
+            // Goes with the work folder.
+          }
+        }
+
+        ({Track track, bool fresh, String wav, ReferenceIndex index})? first; // should none fit
+        Track? got;
+        while (got == null) {
+          final Track upload;
+          final bool fresh;
+          try {
+            (upload, fresh) = await fetch();
+          } catch (problem) {
+            if (first == null || problem is PrepareCancelled) rethrow;
+            onNote?.call('No other upload could be had: $problem');
+            break;
+          }
+          lap('download');
+          if (!checked) {
+            got = upload;
+            break;
+          }
+          final wav = await decode(upload, 'decoded${tried.length}');
+          lap('decode');
+          stage('Checking the recording against the room');
+          final made = await indexWavInIsolate(wav);
+          lap('fingerprint');
+          check();
+          final verdict = inRoom(made);
+          if (verdict != false) {
+            (got, wavPath, index, heard) = (upload, wav, made, verdict);
+            break;
+          }
+          onNote?.call('The room does not play "${source.title}"; looking for another upload');
+          tried.add(source.id);
+          if (songKey != null && recordings.usedFor(songKey)?.$2.id == source.id) recordings.forget(songKey);
+          if (first == null) {
+            first = (track: upload, fresh: fresh, wav: wav, index: made);
+          } else {
+            await drop(upload, fresh, wav);
+          }
+          if (tried.length >= maxUploads) break;
+          try {
+            (provider, source) = await _search(
+                SongRequest(artist: request.artist, title: request.title, skip: {...request.skip, ...tried}));
+          } catch (_) {
+            break; // nothing else to try
+          }
+          progress(status.copyWith(downloaded: 0));
+        }
+        if (got == null) {
+          // None was heard in the room. The first is what a search alone would have given.
+          final kept = first!;
+          (got, wavPath, index, heard) = (kept.track, kept.wav, kept.index, false);
+          onNote?.call('No upload was heard in the room; using "${got.title}"');
+          startSheet(got.id, got.title);
+        } else if (first != null) {
+          await drop(first.track, first.fresh, first.wav);
+        }
         track = got;
-        lap('download');
       }
       check();
       progress(status.copyWith(recording: Progress.done, beats: Progress.running));
 
-      var wavPath = track.path;
-      if (!track.path.toLowerCase().endsWith('.wav')) {
-        stage('Decoding audio');
-        wavPath = '${work.path}/decoded.wav'; // large, and quick to make again
-        try {
-          await decodeToWav(track.path, wavPath);
-        } catch (problem) {
-          check();
-          throw UnreadableAudio(problem);
-        }
-      }
+      wavPath ??= await decode(track, 'decoded');
       lap('decode');
 
       final timelineFile = File('$cacheDir/timeline/${track.id}.json');
@@ -488,7 +597,7 @@ class SongPipeline {
       final recording = await analyseWavInIsolate(
         wavPath,
         cached: cached,
-        wantIndex: wantIndex,
+        wantIndex: wantIndex && index == null,
         onStage: (text) {
           if (!(cancelled?.call() ?? false)) onStage?.call(text);
         },
@@ -509,17 +618,19 @@ class SongPipeline {
       progress(status.copyWith(chords: Progress.done, segments: chords.analysis.chords()));
 
       final source = track.source;
-      if (songKey != null && source != null) recordings.use(songKey, track.id);
+      // Only a recording the room was heard in is taken again next time without a search.
+      if (songKey != null && source != null && (!checked || heard == true)) recordings.use(songKey, track.id);
       if (title.isNotEmpty) track.title = artist.isNotEmpty ? '$artist - $title' : title;
       return PreparedSong(
         track: track,
         artist: artist,
         title: title,
         timeline: recording.timeline,
-        index: recording.index,
+        index: index ?? recording.index,
         sheet: sheet,
         chords: chords,
         milliseconds: ms,
+        heard: heard,
       );
     } finally {
       over = true;
@@ -588,17 +699,22 @@ class SongPipeline {
       if (provider != null) return (provider, last.$2);
     }
 
-    final hinted = hint == null ? null : _accepting(hint);
-    if (hinted != null) {
+    // The link Shazam lists is what its own search found for the song, which is often a live take
+    // or a cover. So it only helps when ours finds nothing.
+    try {
+      return await _search(request);
+    } catch (_) {
+      final hinted = hint == null ? null : _accepting(hint);
+      if (hinted == null) rethrow;
       try {
         final source = await hinted.find(
             SongRequest(artist: request.artist, title: request.title, link: hint, skip: request.skip));
         if (source != null) return (hinted, source);
       } catch (_) {
-        // Only a hint: the search below decides.
+        // Only a hint.
       }
+      rethrow;
     }
-    return _search(request);
   }
 
   SongProvider? _accepting(Uri link) => songProviders.where((provider) => provider.accepts(link)).firstOrNull;
@@ -668,7 +784,7 @@ class SongPipeline {
 
   /// (sheet, reason there is none, whether it was just looked up). Never throws.
   Future<(Sheet?, String?, bool)> _sheet(ChordProvider provider, String recordingId, SheetRequest request,
-      {required bool useSheet, required bool useCache}) async {
+      {required bool useSheet, required bool useCache, Future<(Sheet?, String?)> Function()? lookup}) async {
     if (!useSheet) return (null, 'the sheet was switched off', false);
     if (useCache && request.link == null) {
       try {
@@ -679,7 +795,7 @@ class SongPipeline {
         // Not cached, or not readable: ask the provider.
       }
     }
-    final (sheet, problem) = await fetchSheet(provider, request);
+    final (sheet, problem) = await (lookup?.call() ?? fetchSheet(provider, request));
     return (sheet, problem, sheet != null);
   }
 

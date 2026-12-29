@@ -197,7 +197,8 @@ class Session extends ChangeNotifier {
         if (stale()) return;
         seen.add(progress.hearing);
         hearing = progress;
-        if (progress.problem != null) _note('Shazam lookup failed: ${progress.problem}');
+        final problem = progress.problem;
+        if (problem != null) _note(progress.hearing == Hearing.failed ? 'Shazam lookup failed: $problem' : 'Shazam: $problem');
         _status('$progress');
       }, client: shazam, cancelled: stale);
       if (stale()) return;
@@ -217,9 +218,16 @@ class Session extends ChangeNotifier {
 
   /// Gets the song Shazam named, without the recordings in [skip], and joins it where it is.
   Future<void> _join(SongMatch found, MicCapture? capture, bool Function() stale, {Set<String> skip = const {}}) async {
+    // A search can bring a live take or a cover, so the recording has to be what the room plays.
     final prepared = await _prepare(stale, (pipeline) => pipeline.prepareMatch(found,
-        skip: skip, onStage: _status, onNote: _note, cancelled: stale, onProgress: _progress));
+        skip: skip,
+        inRoom: capture == null ? null : (index) => roomHas(capture, index),
+        onStage: _status,
+        onNote: _note,
+        cancelled: stale,
+        onProgress: _progress));
     if (prepared == null) return;
+    if (prepared.heard == true) _note('The room plays this recording');
     final tracker = SyncTracker()
       ..setAnchor(found.offset, at: found.at, source: 'shazam', heardAt: found.at + found.window);
     final loop = capture == null ? null : SyncLoop(capture, prepared.index!, tracker);

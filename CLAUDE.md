@@ -22,6 +22,7 @@ flutter build apk                                  # open build, lib/main.dart
 dart run tool/external.dart                        # after adding or removing a module
 flutter build apk -t external/main.dart            # build with the modules
 dart run tool/sheet.dart <link or search words>    # the pipeline without a phone, needs ffmpeg
+dart run tool/room.dart <link or audio file>       # a song played as the room: uploads tried and sync, asks Shazam
 ```
 
 The whole loop on a device, with live Shazam and YouTube (takes minutes):
@@ -39,7 +40,7 @@ flutter drive --driver=test_driver/integration_test.dart --target=integration_te
 `Session` (`lib/app/session.dart`) runs everything. Its `phase` is idle, listening, preparing or live, and `Home` shows the screen for it. A failed run ends idle with a `Failure`, which has its own screen.
 
 1. `identify.dart` and `shazam.dart` name the song and give the place in it.
-2. `pipeline.dart` gets the recording through a `SongProvider`, decodes it, and analyses it in an isolate (`timeline.dart`, `dsp/`). A chord sheet, if a `ChordProvider` has one, is placed on the beats by `align.dart`. If none fits, the chords decoded from the audio are used.
+2. `pipeline.dart` gets the recording through a `SongProvider`, decodes it, and analyses it in an isolate (`timeline.dart`, `dsp/`). A recording that was searched for is first checked against the microphone (`roomHas` in `tracker.dart`), and another is tried when the room does not play it. A chord sheet, if a `ChordProvider` has one, is placed on the beats by `align.dart`. If none fits, the chords decoded from the audio are used.
 3. `tracker.dart` follows the song: `SyncLoop` matches microphone audio against the recording with `fingerprint.dart`, and `SyncTracker` holds the position.
 4. `live.dart` turns the position into what the screens show. Screens read it on a timer.
 

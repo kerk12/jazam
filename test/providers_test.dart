@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jazam/core/chord_provider.dart';
+import 'package:jazam/core/fingerprint.dart';
 import 'package:jazam/core/pipeline.dart';
 import 'package:jazam/core/recordings.dart';
 import 'package:jazam/core/prepare_status.dart';
@@ -93,10 +94,16 @@ void main() {
           pipe.prepare(SongRequest(link: Uri.parse('https://other.example/x'))), throwsA(isA<SongUnavailable>()));
     });
 
-    test("Shazam's link comes before a search, when a provider accepts it", () async {
+    test("a search comes before Shazam's link, which is for when nothing is found", () async {
+      final hint = Uri.parse('https://one.example/h1');
       final songs = FakeSongs('one', ['a1']);
-      expect((await pipeline([songs]).prepare(heard, hint: Uri.parse('https://one.example/h1'))).track.id, 'one-h1');
-      expect((await pipeline([songs]).prepare(heard, hint: Uri.parse('https://nobody.example/h1'))).track.id, 'one-a1');
+      expect((await pipeline([songs]).prepare(heard, hint: hint)).track.id, 'one-a1');
+      expect(songs.calls, ['search', 'download a1']);
+      expect((await pipeline([FakeSongs('one', [])]).prepare(heard, hint: hint)).track.id, 'one-h1');
+      final offline = FakeSongs('one', [], searchError: const SocketException('offline'));
+      expect((await pipeline([offline]).prepare(heard, hint: hint)).track.id, 'one-h1');
+      await expectLater(pipeline([FakeSongs('one', [])]).prepare(heard, hint: Uri.parse('https://nobody.example/h1')),
+          throwsA(isA<SongNotFound>()));
     });
 
     test('cancelling stops the download and keeps nothing', () async {
@@ -117,6 +124,95 @@ void main() {
       expect(again.track.id, 'one-a1');
       expect(again.milliseconds.containsKey('separate'), isFalse); // the timeline was cached too
       expect(songs.calls, isEmpty);
+    });
+
+    group('checked against the room', () {
+      /// Prepares the song in a room that plays the upload tried as number [plays], or none of
+      /// them, or where nothing can be told.
+      Future<(PreparedSong, List<String>)> listen(FakeSongs songs, {int? plays, bool quiet = false}) async {
+        final notes = <String>[];
+        var tried = 0;
+        final song = await pipeline([songs]).prepare(heard, songKey: 'k', onNote: notes.add, inRoom: (index) {
+          expect(index, isA<ReferenceIndex>());
+          return quiet ? null : ++tried == plays;
+        });
+        return (song, notes);
+      }
+
+      test('an upload the room does not play is replaced, and leaves nothing behind', () async {
+        final songs = FakeSongs('one', ['a1', 'a2', 'a3']);
+        final (song, notes) = await listen(songs, plays: 2);
+        expect(songs.calls, ['search', 'download a1', 'search', 'download a2']);
+        expect((song.track.id, song.heard, song.index != null), ('one-a2', true, true));
+        expect(notes.single, 'The room does not play "Title of a1"; looking for another upload');
+        expect(files('audio'), ['one-a2.m4a']);
+        expect(files('timeline'), ['one-a2.json']);
+        expect(files('work'), isEmpty);
+        final store = RecordingStore(dir.path);
+        expect((store.usedFor('k')!.$2.id, store.has('one-a1')), ('a2', false));
+      });
+
+      test('after three, the first is used and not remembered', () async {
+        final songs = FakeSongs('one', ['a1', 'a2', 'a3', 'a4']);
+        final (song, notes) = await listen(songs);
+        expect(songs.calls, ['search', 'download a1', 'search', 'download a2', 'search', 'download a3']);
+        expect((song.track.id, song.heard, song.index != null), ('one-a1', false, true));
+        expect(notes.last, 'No upload was heard in the room; using "Title of a1"');
+        expect(files('audio'), ['one-a1.m4a']);
+        expect(files('work'), isEmpty);
+        expect(RecordingStore(dir.path).usedFor('k'), isNull);
+
+        final few = FakeSongs('two', ['b1']);
+        expect((await listen(few)).$1.track.id, 'two-b1');
+        expect(few.calls, ['search', 'download b1', 'search']);
+      });
+
+      test('a room too quiet to tell takes the first, and does not remember it', () async {
+        final songs = FakeSongs('one', ['a1', 'a2']);
+        final (song, notes) = await listen(songs, quiet: true);
+        expect(songs.calls, ['search', 'download a1']);
+        expect((song.track.id, song.heard), ('one-a1', null));
+        expect(notes, isEmpty);
+        expect(RecordingStore(dir.path).usedFor('k'), isNull);
+      });
+
+      test('a remembered recording that the room does not play is forgotten, but kept', () async {
+        final songs = FakeSongs('one', ['a1', 'a2']);
+        await pipeline([songs]).prepare(heard, songKey: 'k'); // before recordings were checked
+        songs.calls.clear();
+        final (song, _) = await listen(songs, plays: 2);
+        expect(songs.calls, ['search', 'download a2']); // a1 was here, and the search leaves it out
+        expect(song.track.id, 'one-a2');
+        expect(RecordingStore(dir.path).usedFor('k')!.$2.id, 'a2');
+        expect(files('audio'), unorderedEquals(['one-a1.m4a', 'one-a2.m4a'])); // it was there before, so it goes by its age
+
+        songs.calls.clear();
+        expect((await listen(songs, plays: 1)).$1.track.id, 'one-a2');
+        expect(songs.calls, isEmpty);
+      });
+
+      test('an upload that cannot be had does not lose the first', () async {
+        final songs = FakeSongs('one', ['a1', 'a2', 'a3'], unavailable: {'a2', 'a3'});
+        final (song, notes) = await listen(songs);
+        expect((song.track.id, song.heard), ('one-a1', false));
+        expect(notes, contains(startsWith('No other upload could be had')));
+      });
+
+      test('a link from the user is not checked', () async {
+        var asked = false;
+        final song = await pipeline([FakeSongs('one', ['a1'])]).prepare(
+            SongRequest(link: Uri.parse('https://one.example/x9')),
+            inRoom: (_) => !(asked = true));
+        expect((song.track.id, song.heard, asked), ('one-x9', null, false));
+      });
+
+      test('one sheet is asked for, and saved with the upload that is used', () async {
+        final chords = FakeChords((_) async => sheet);
+        final songs = FakeSongs('one', ['a1', 'a2']);
+        final song = await pipeline([songs], chords).prepare(heard, inRoom: (_) => songs.calls.last == 'download a2');
+        expect((song.track.id, song.sheet != null, chords.requests.length), ('one-a2', true, 1));
+        expect(files('sheets'), ['fake-chords', 'one-a2.json']);
+      });
     });
 
     test('a remembered recording from a provider this build lacks is searched again', () async {

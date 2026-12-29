@@ -120,6 +120,19 @@ void main() {
     expect(store().usedFor('other'), isNull);
   });
 
+  test('a song can be forgotten, and a recording removed with all it has', () {
+    save(store(), 'one-a');
+    save(store(), 'one-b');
+    store()
+      ..use('song', 'one-a')
+      ..use('other', 'one-a')
+      ..forget('song');
+    expect((store().usedFor('song'), store().usedFor('other')!.$2.id), (null, 'a'));
+    expect(store().remove({'one-a', 'one-z'}), {'one-a', 'one-z'});
+    expect(left(), {'one-b'});
+    expect((store().has('one-a'), store().usedFor('other')), (false, null));
+  });
+
   test('a clock that was wrong does not keep a recording forever', () {
     now = DateTime.utc(2030);
     save(store(), 'one-a');

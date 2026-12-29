@@ -60,6 +60,21 @@ void main() {
     expect(shazam.clips, [5, 8, 12, 12]);
   });
 
+  test('a match at another speed is not believed', () async {
+    ShazamTrack skewed(double skew) =>
+        ShazamTrack(key: '2', title: 'Other', artist: 'Someone', offset: 7, timeSkew: skew, raw: const {});
+    final problems = <String>[];
+    final capture = MicCapture();
+    final feed = Timer.periodic(const Duration(milliseconds: 5), (_) => capture.add(tone([440])));
+    addTearDown(feed.cancel);
+    final match = await identify(capture, client: FakeShazam([() => skewed(0.016), () => skewed(-0.02), () => skewed(0.005)]),
+        onProgress: (p) {
+      if (p.problem != null) problems.add('${p.hearing.name} ${p.attempt}: ${p.problem}');
+    });
+    expect((match!.title, match.attempts), ('Other', 3));
+    expect(problems, ['noMatch 1: Someone - Other at another speed (1.6%) is not believed', 'noMatch 2: Someone - Other at another speed (-2.0%) is not believed']);
+  });
+
   test('does not ask about silence, and gives up in the end', () async {
     final shazam = FakeShazam([]);
     final (match, heard) = await run(shazam, sound: Float32List(16000), attempts: 3);

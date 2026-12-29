@@ -27,13 +27,29 @@ After 5 seconds Jazam turns the sound into a fingerprint and sends that to Shaza
 
 Shazam answers with the song and the place in it. Jazam knows when that clip was recorded, so it knows where the song is now, and lets that position run on while it gets the rest ready. Shazam is not asked again.
 
+Shazam also says how much faster or slower the room plays than its own copy. A match that is more than 1% off (`maxSkew`) is not believed, and Jazam keeps listening. The same record plays at the same speed, so another speed means another cut of the song, or now and then another song altogether. Neither could be followed.
+
 A song started from a link or a file skips this step. Its position is unknown until step 5 first hears it.
 
 ## 2. Get a recording
 
 `pipeline.dart`
 
-A song provider fetches a recording, by default from YouTube. The phone decodes it, and two things are made from it: the chords on a beat grid (steps 3 and 4) and an index to follow the song with (step 5). The analysis is kept with the recording, so the next time is faster.
+A song provider searches for a recording, by default on YouTube. Uploads whose title says live, cover, karaoke, remix and the like are passed over there, unless the song is called that itself. Shazam lists a video for the song as well, but that is often a live take or a cover, so it is used only when the search finds nothing.
+
+The phone decodes the recording, and two things are made from it: the chords on a beat grid (steps 3 and 4) and an index to follow the song with (step 5). The analysis is kept with the recording, so the next time is faster.
+
+### Check it against the room
+
+`roomHas` in `tracker.dart`
+
+Step 5 can only follow the recording that the room plays, and a search can still bring another one. So the index is made first, and the last 24 seconds from the microphone are looked up in it, as three clips of 8 seconds. One confident match is enough.
+
+- **Heard:** the recording is analysed and used. It is also remembered for this song, and taken next time without a search.
+- **Not heard:** Jazam searches for the next upload, and tries up to 3 (`maxUploads`). If none is heard, it uses the first one.
+- **Too quiet to tell:** the recording is used, but not remembered.
+
+A remembered recording is checked like any other, and forgotten when the room does not play it. A link or a file from the user is never checked or swapped.
 
 ## 3. Find the beats and the notes
 
@@ -283,6 +299,7 @@ About 30 times a second, Play along asks the tracker for the position and looks 
 
 - **Live versions and covers.** Jazam follows one particular recording. A band in the room does not match it, and Shazam often does not know it.
 - **Another edit of the song.** When the room plays a version with a longer intro or a cut, Jazam has to jump at each difference.
+- **A room too noisy to check.** When no upload is heard in the room, Jazam uses the first one it found. That may be another version, which Play along then never hears.
 - **Changed speed or pitch.** The hashes no longer match when the song is played clearly faster, slower or in another key.
 - **Loops.** When parts of a song are exactly the same sound, it can pick the wrong one until something different plays.
 - **Beats.** The tracker can settle on half or double the tempo, and struggles with rhythm that is free or changes often.
@@ -293,9 +310,12 @@ About 30 times a second, Play along asks the tracker for the position and looks 
 | Part | Tests |
 |---|---|
 | Naming | `identify_test.dart`, `shazam_golden_test.dart` |
+| Choosing the recording | `providers_test.dart`, `titles_test.dart`, `tracker_test.dart` |
 | Beats, notes and chords | `timeline_golden_test.dart` |
 | Chord sheets | `align_test.dart` |
 | Matching | `fingerprint_test.dart`, `sync_golden_test.dart` |
 | Position | `tracker_test.dart` |
 
 The golden tests compare with a Python prototype built on librosa. They need recordings that are not in this repo, and skip without them. To see the chords of a song without a phone, run `dart run tool/sheet.dart <link or search words>`.
+
+To check the whole loop without a phone, run `dart run tool/room.dart <link or audio file>`. It plays the song as the room, asks Shazam, and prints the uploads that were tried and how well the place was kept to the end. `--noise 0` adds a small speaker, echoes, and noise as loud as the music.
